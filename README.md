@@ -2,11 +2,11 @@
 
 # Alpine Terminal 1.0.0-beta
 
-Install AlpineTerm-v1.0.0-beta.apk on ARM64 Android 9 or later. Open Alpine Terminal to extract Alpine Linux into private storage. First launch works offline. The shell uses PRoot with a simulated root identity and requires Android to permit tracing child processes. No Android root, Termux installation or external service is required.
+Install [AlpineTerm-v1.0.0-beta.apk](https://github.com/Barkxd0/AlpineTerm/releases/tag/v1.0.0-beta) on ARM64 Android 9 or later. Open Alpine Terminal to extract Alpine Linux into private storage. First launch works offline. The shell uses PRoot with a simulated root identity and requires Android to permit tracing child processes. No Android root, Termux installation or external service is required.
 
 Run `cat /etc/alpine-release` to check the installation. With a network connection run `apk update` then `apk add bash git`. Press the on-screen ENTER key after exit to restart. Files survive session restarts. Uninstalling or clearing app data deletes them. Android may terminate background sessions.
 
-## Workspace in 1.0.0-beta
+## Workspace
 
 Open chat settings and choose **Workspace**. The drawer folder shortcut opens it too. Hold Send to copy the current text to a draft. Attachments stay in the composer.
 
@@ -28,13 +28,13 @@ Open the terminal menu and tap Settings to preview the terminal text size. New p
 
 ## OpenCode chat
 
-### Chat controls in 1.0.0-beta
+### Chat controls
 
 On phones, initial setup hides the empty composer and keeps Terminal and Settings accessible. Use Show details for recent installer output. The empty chat shows three stacked starter actions. Artwork recedes when available height is limited. The jump button appears only in conversations.
 
 The phone package store has an icon for Refresh, wrapping package names and adaptive category rows. The terminal toolbar, Settings and file lists use the same phone typeface as chat. Terminal output keeps its monospace font.
 
-Phones under 600 dp smallest width use bundled DejaVu Sans in chat and OpenCode settings. The toolbar places Prompts, Terminal (>_) and Settings (sliders) beside the agent and thinking level. Hold an icon for its label. The drawer uses a status marker beside the age. Hold the marker for its full status. The model name remains tappable in the composer. Tablet layouts keep the previous toolbar and typography.
+Phones under 600 dp smallest width use bundled DejaVu Sans in chat and OpenCode settings. The toolbar places Prompts, Terminal (>_) and Settings (sliders) beside the agent and thinking level. Hold an icon for its label. The drawer uses a status marker beside the age. Hold the marker for its full status. The model name remains tappable in the composer.
 
 ### Startup and health
 
@@ -50,10 +50,10 @@ OpenCode begins connecting while chat builds the interface and restores saved me
 - Alpine starts the shell after filesystem preparation. Optional OpenCode services initialize separately. The first launch still extracts Alpine.
 - Connected means the local service responded. Model discovery continues in the background. Cached models stay available and the session list refreshes when opened. Automatic history refresh keeps your local copy if you start typing, send a turn or switch chats. Reopen the session for a manual refresh.
 - While the UI is busy, consecutive streaming previews collapse to the latest snapshot. Final replies, tool events and errors stay in order.
- 
+
 - The Sessions drawer uses 82% of the window width up to 660 dp. Tap the visible chat strip on the right to dismiss it.
 
-- The one-time change from dark Deep Sea to Midnight Aurora applies when upgrading from releases before 1.9.38. Tap the palette to select Deep Sea again. The + button and model selector use matching outlines. Tap + to attach files, or tap the model name to choose a model. Both menus use subdued panels and the selected theme accent.
+- Tap the palette to choose a theme. Tap **+** to attach files or the model name to select a model.
 
 - Press Home to minimize OpenCode. Tap the Alpine Terminal icon to resume. If Android removes the process, a fresh launcher start reopens the last saved chat when chat was active. Leaving chat for Terminal clears this preference.
 - One generation runs at a time. The foreground service keeps its runner when the screen is recreated. Check Sessions for Running, Completed, Failed, Interrupted, Recovered or Stopped status on tracked turns. The background notification opens chat while it is active.
@@ -139,19 +139,15 @@ Run `apk update`, then `apk add curl bash libstdc++ git fastfetch`. Run `install
 
 The apk-online launcher runs the native Alpine apk with a temporary-file compatibility library limited to that command. Android rejects the anonymous-file linking operation. The library requests the existing named-file fallback. All commands use /etc/apk/repositories and normal signature verification. Rebuild the bundled library with sh native/build-apk-tmp.sh online/apk-tmp.so on ARM64 Linux.
 
-## Native controls in 1.6
-
-Save work before installing over the previous Alpine Terminal app. Android stops active sessions during the update. Keep the app installed so its private Alpine files remain in place.
+## Native controls
 
 Tap + to open up to six independent shells. Tap the boxed count beside + to see open shells. The active shell has a check mark. Tap a row to switch or × to close that shell. Ended shells count until closed. All sessions use the same Alpine filesystem. Closing the final shell exits the activity. The storefront button opens the package store and the keyboard button toggles the input method. The menu includes selection, jump to bottom, clear scrollback, restart, close, and terminal settings. Long press in the terminal for text selection.
 
 Pinch to adjust the saved font size. Settings also control shortcut visibility, showing the keyboard on launch, a pure black background, and keeping the screen awake. CTRL and ALT apply to the next key. Shortcuts use one row at 800 dp or wider and two on narrower displays. Sessions are activity-owned and end if Android destroys the activity.
 
-## Startup fix in 1.6.3
+Switching between Classic and the shell switcher closes active shells. Save your work first. After an uncaught Java exception, the app opens Classic on the next launch. It stores the exception type and stack frame locations locally without recording terminal transcripts.
 
-The shell switcher ignores early color notifications until the emulator is assigned. New installations and upgrades from 1.6 open the shell switcher. Existing Classic preferences are respected. Use the Classic header and Use shell switcher to switch back. Switching layouts closes active shells. If an uncaught Java exception occurs, the app saves exception types and stack frame locations locally and selects Classic for the next launch. No terminal transcript is collected.
-
-## Project storage in 1.7.0
+## Project storage
 
 Open the three-dot menu and choose Project storage. Copy path gives you the phone path for your Android file manager. On the primary Android profile this is normally /storage/emulated/0/Android/media/dev.aiwolfie.alpineterm/Projects. In Alpine, use `cd ~/storage/projects`. Both paths refer to the same files. Use `vi filename` to edit text. Back up projects before clearing app data or uninstalling the app.
 
@@ -161,9 +157,7 @@ These are live paths. Commands can change or remove files in accessible folders.
 
 Run `bash tests/storage.sh` with an ARM64 Linux host and PRoot to test the path mappings using temporary directories. Set PROOT to an absolute executable path if needed.
 
-## Android file picker and session notification in 1.8.1
-
-Finish running work before installing over an older build. The update closes active shells. Keep the existing app installed so Android retains the filesystem.
+## Android file picker and session notification
 
 Open Alpine once and wait for a prompt. In an Android editor that uses the system picker, choose Open or Open folder, expand the side menu and select Alpine. This root represents the shell home directory (/root). Navigate to storage/projects for the existing shared Projects folder. Select just the project you want to share. Granting an editor access to the whole home directory can expose credentials and configuration. The provider omits arbitrary symbolic links, device nodes and pipes. It supports creating, reading, writing, renaming and deleting files, and creating, renaming and deleting empty directories. The mapped Projects folder and the storage and home folders are protected against rename and deletion through the picker. Access through the picker needs no broad Android storage permission.
 
@@ -176,17 +170,17 @@ The displayed count covers running shells. Ended shells retained in the shell sw
 
 Run python3 tests/components.py with a JDK for host-side tests of provider operations and notification state using Android stand-ins. Device permission prompts and the Android file picker require separate device testing.
 
-Version 1.8.1 requests immediate display of the foreground notification on Android 12 and above. When either layout regains focus, it checks for a missing notification and restores it if the app and channel are enabled. The check leaves an existing notification alone.
+On Android 12 and later, Alpine Terminal requests immediate display of the session notification. When the app returns to the foreground, it restores a missing notification if notifications are enabled.
 
-## OpenCode startup in 1.8.3
+## OpenCode startup
 
-The shell now includes ~/.opencode/bin in PATH before installation, including through the default Alpine login profile. Existing profiles with an OpenCode path entry are kept intact. OpenCode itself is never replaced on upgrade. Start a fresh shell and run opencode --version or opencode from a project directory. The optional older install-opencode helper is unnecessary for an existing v2 install.
+The default Alpine login profile includes `~/.opencode/bin` in `PATH`. After installing OpenCode, open a fresh shell and run `opencode --version` to check the installation. Run `opencode` from your project directory.
 
 The APK includes signed Alpine ARM64 libgcc and libstdc++ packages. A separate PRoot process installs missing packages once without a /proc mount for compatibility with Android file linking. Interactive sessions retain /proc. If setup fails, inspect /opt/alpine-online/runtime.log. The directory /data/local/tmp is local to the guest. It does not grant access to Android shell files.
 
 Run bash tests/opencode.sh on ARM64 Linux with PRoot for a fresh filesystem startup test using a placeholder executable to verify lookup. The app-specific OpenCode service port is stored by OpenCode, outside this APK.
 
-## Alpine Display in 1.9.12
+## Alpine Display
 
 The X11 bridge uses XDamage when available to capture changed regions,
 including their position on the display. Without libxdamage it falls back
@@ -243,7 +237,7 @@ with Cairo and DejaVu Sans, run the following in the project directory.
 
     g++ graphics/fileicons.cpp -lcairo -o /tmp/fileicons && /tmp/fileicons
 
-## Package store in 1.9.12
+## Package store
 
 On phones, open the terminal menu and select Package store. On wider screens, tap the storefront between + and the keyboard. Popular lists common tools.
 Android lists ADB, Fastboot, Java toolchains, Gradle and native build tools.
@@ -260,12 +254,11 @@ it can also simulate removal and show what would be removed before confirming.
 Use the terminal for other removals. Keep the app open during transactions.
 The store runs apk inside the same Alpine installation as the terminal.
 
-
 ## Redmi Note 7 Pro compatibility
 
-On Android kernels reporting 4.14.x the app uses the bundled static PRoot build for setup, shell sessions and package management. The standard tracer repeatedly restarted the first child creation on the tested Redmi kernel. Install this update over the existing APK to retain the Alpine filesystem.
+On devices with a 4.14.x Android kernel, Alpine Terminal uses the bundled static PRoot build for setup, shell sessions and package management.
 
-## Workspace tools in 1.0.0-beta
+## Workspace tools
 
 Open OpenCode settings → Tools → MCP servers and enable the built-in alpine-bridge. Reconnect OpenCode if its tool list is stale. These tools run when called. There is no additional daemon, automatic backup schedule or continuous health polling.
 
@@ -283,13 +276,13 @@ Snapshots preserve file contents only. Each project can hold five snapshots, up 
 
 Example request — “Read the workspace notes for /root/demo, index its source and create a snapshot before changing files. After the build, analyze build/output.log and append the remaining work to project notes.”
 
-## Reading live replies in 1.0.0-beta
+## Reading live replies
 
 Scroll up to pause automatic following. Return to the end or tap the round down arrow to follow new output. Expanding detailed output holds the current reading position. Streaming previews update less often while offscreen. When an event stream is quiet for a minute, the bridge can check for a matching completed turn in saved history without submitting another prompt.
 
 The native Android implementation adapts interaction patterns reviewed in [AntiGem's chat screen](https://github.com/antigem/antigem/blob/8ff55c74436c7317a02f63152827676609025b63/app/src/main/java/ai/antigem/ui/chat/ChatScreen.kt) and [OpenCode backend](https://github.com/antigem/antigem/blob/8ff55c74436c7317a02f63152827676609025b63/app/src/main/java/ai/antigem/data/agent/opencode/OpenCodeChatBackend.kt).
 
-## Work and progress reports in 1.0.0-beta
+## Work and progress reports
 
 The native timeline keeps each run of tool calls and thoughts together until the next assistant message. A report ends the current run. Later work gets its own timer, preview and failure counts. Expand a summary to see individual steps. Finished single steps are directly expandable. Late tool results update the original step.
 
