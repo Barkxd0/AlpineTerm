@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+if command -v opencode >/dev/null; then
+    exec opencode --version
+fi
+apk_cmd=apk-online
+if ! command -v "$apk_cmd" >/dev/null 2>&1; then
+    if [ -x /opt/alpine-online/apk-online ]; then
+        apk_cmd=/opt/alpine-online/apk-online
+    else
+        apk_cmd=apk
+    fi
+fi
+"$apk_cmd" add bash && "$apk_cmd" add curl && curl -fsSL https://opencode.ai/v2/install | bash
+if [ -x "$HOME/.opencode/bin/opencode" ]; then
+    "$HOME/.opencode/bin/opencode" --version
+elif command -v opencode >/dev/null; then
+    opencode --version
+fi

@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+if [ "$#" -eq 0 ]; then echo 'Usage: alpine-run GAME [arguments...]'; exit 2; fi
+if ! command -v Xvfb >/dev/null || ! command -v xauth >/dev/null || [ ! -e /usr/lib/libXtst.so.6 ]; then
+    echo 'Install X11 support first: apk add xvfb xauth libxtst' >&2
+    exit 1
+fi
+umask 077
+work=$(mktemp -d /tmp/alpine-x.XXXXXX)
+server=
+cleanup(){
+    if [ -n "$server" ]; then kill "$server" 2>/dev/null || :; wait "$server" || :; fi
+    rm -f "$work/audio.conf" "$work/auth" "$work/show"
+    rmdir "$work" 2>/dev/null || :
+}
+trap cleanup EXIT
+trap 'exit 1' INT HUP TERM
+export DISPLAY=:$((100+$$)) XAUTHORITY="$work/auth"
+export SDL_VIDEODRIVER=x11 SDL_RENDER_DRIVER=software SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1
+if [ "${ALPINE_AUDIO:-1}" != 0 ]; then
+    if [ -e /usr/lib/libasound.so.2 ]; then
+        export ALPINE_PCM_CONFIG="$work/audio.conf"
+    else
+        echo 'For audio, install alsa-lib with apk add alsa-lib.' >&2
+    fi
+fi
+touch "$XAUTHORITY"
+cookie=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+[ "${#cookie}" -eq 32 ]
+printf 'add %s . %s\n' "$DISPLAY" "$cookie" | xauth -i -q
+Xvfb "$DISPLAY" -nolock -nolisten tcp -auth "$XAUTHORITY" -screen 0 "${ALPINE_SIZE:-800x600}x24" -extension MIT-SHM -noreset &
+server=$!
+cp /opt/alpine-online/xdisplay "$work/show"
+chmod 700 "$work/show"
+"$work/show" "$@"

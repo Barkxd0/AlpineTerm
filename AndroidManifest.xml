@@ -1,0 +1,62 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.aiwolfie.alpineterm" android:versionCode="1" android:versionName="1.0.0-beta">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="28"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <application android:requestLegacyExternalStorage="true" android:name=".Recovery" android:allowBackup="false" android:hasFragileUserData="false" android:extractNativeLibs="true"
+        android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/opencode_network" android:label="Alpine Terminal"
+        android:theme="@style/AlpineTheme" android:icon="@mipmap/alpine_launcher" android:roundIcon="@mipmap/alpine_launcher">
+        <activity android:name=".WorkspaceActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden"/>
+        <service android:name=".AgentQueue" android:exported="false"/>
+        <provider android:name=".AlpineDocuments" android:authorities="dev.aiwolfie.alpineterm.documents"
+            android:permission="android.permission.MANAGE_DOCUMENTS"
+            android:grantUriPermissions="true" android:exported="true">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER"/>
+            </intent-filter>
+        </provider>
+        <provider android:name=".VScreenBinderProvider" android:authorities="dev.aiwolfie.alpineterm.vscreen"
+            android:multiprocess="false" android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
+        <service android:name=".SessionService" android:exported="false" android:stopWithTask="true"/>
+        <activity android:name=".StoreActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize"/>
+        <activity android:name=".VScreenActivity" android:exported="false" android:label="Virtual screen" android:launchMode="singleTask" android:taskAffinity="dev.aiwolfie.alpineterm.vscreen" android:resizeableActivity="true" android:windowSoftInputMode="stateHidden|adjustResize" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|uiMode"/>
+        <activity android:name=".OpenCodePatchActivity" android:exported="false" android:label="OpenCode" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|uiMode"/>
+        <activity android:name=".McpServersActivity" android:exported="false" android:label="MCP servers" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|uiMode"/>
+        <activity android:name=".ChatActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|uiMode"/>
+        <activity android:name=".OpenCodeWebActivity" android:exported="false" android:label="OpenCode Web UI" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|uiMode"/>
+        <activity android:name=".SettingsActivity" android:exported="false" android:label="Settings &amp; Preferences" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|uiMode"/>
+        <activity android:name=".FilesActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize"/>
+        <activity android:name=".DisplayActivity" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="false" android:launchMode="singleTop" android:windowSoftInputMode="stateAlwaysHidden"/>
+        <activity android:name=".ClassicActivity" android:exported="false"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|uiMode"
+            android:windowSoftInputMode="adjustResize" android:launchMode="singleTop"/>
+        <activity android:name=".MainActivity" android:exported="true"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|uiMode"
+            android:windowSoftInputMode="adjustResize" android:launchMode="singleTop"
+            android:alwaysRetainTaskState="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".ShareActivity" android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="image/*"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="image/*"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Scope the file compatibility fix to apk, including its self-upgrade restart.
+exec /lib/ld-musl-aarch64.so.1 --preload /opt/alpine-online/apk-tmp.so \
+    --argv0 /usr/local/bin/apk-online /sbin/apk "$@"
