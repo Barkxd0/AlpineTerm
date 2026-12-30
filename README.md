@@ -186,51 +186,6 @@ The APK includes signed Alpine ARM64 libgcc and libstdc++ packages. A separate P
 
 Run bash tests/opencode.sh on ARM64 Linux with PRoot for a fresh filesystem startup test using a placeholder executable to verify lookup. The app-specific OpenCode service port is stored by OpenCode, outside this APK.
 
-## Alpine Display
-
-The X11 bridge uses XDamage when available to capture changed regions,
-including their position on the display. Without libxdamage it falls back
-to periodic capture. The app preserves existing files in Alpine on upgrade.
-
-For software-rendered X11 games, install the dependencies once in Alpine.
-
-    apk update
-    apk add xvfb xauth libxtst sdl2 alsa-lib libxdamage
-    alpine-run ./my-game
-
-Supply any additional libraries your program needs. The default screen is 800x600.
-The display supports up to 2048 pixels per axis and 2500000 pixels total.
-The launcher uses Xvfb with cookie authentication, TCP disabled and no
-window manager. The SDL2 path uses software rendering without GPU passthrough.
-Android Back closes the display and ends the launched process. Save first.
-
-### Game controls and sound
-
-Games start fullscreen. Tap with two fingers inside the image or use F11 to
-toggle the system bars. The app remembers this setting. The image keeps its
-aspect ratio. Tap for primary click, hold for secondary click, drag to move
-with the primary button held, and slide two fingers vertically to scroll.
-A physical mouse can send left, middle, right, hover and wheel events.
-The display forwards common hardware keys. Gestures emulate mouse events.
-
-With alsa-lib installed, alpine-run connects the default ALSA output to
-Android AudioTrack at 48 kHz, signed 16-bit stereo over a private socket.
-SDL2 uses ALSA. Games that select a different audio backend or close
-inherited descriptors may require configuration. Only playback is supported.
-Use ALPINE_AUDIO=0 alpine-run ./my-game for silent SDL2.
-
-To check SDL2, run the following and tap the red rectangle. It turns green
-and returns to the shell. With ALSA enabled it plays a short test tone.
-
-    cp /opt/alpine-online/sdl-check /tmp/sdl-check
-    chmod +x /tmp/sdl-check
-    alpine-run /tmp/sdl-check
-
-The display protocol is in graphics/display.h. The foreground terminal
-title identifies a random socket in the private /tmp mount. The Android
-activity verifies peer UID, receives pixel updates, scales them and returns
-input coordinates. No web service is involved.
-
 ## Rebuild the Linux components
 
 Use ARM64 Alpine with gcc, musl-dev, libxtst-dev, libx11-dev,
