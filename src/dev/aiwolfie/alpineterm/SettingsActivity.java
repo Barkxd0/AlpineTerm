@@ -86,7 +86,15 @@ public final class SettingsActivity extends Activity {
         return v;
     }
 
-    private TextView badgeIcon(String glyph, int tintBg, int tintFg) {
+    private View badgeIcon(String glyph, int tintBg, int tintFg) {
+        if ("OC".equals(glyph)) {
+            android.widget.ImageView mark = new android.widget.ImageView(this);
+            mark.setBackground(roundShape(tintBg, 0, 10));
+            mark.setImageResource(R.drawable.opencode_logo);
+            mark.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+            mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            return mark;
+        }
         TextView icon = PhoneUi.regular(new TextView(this));
         icon.setText(glyph);
         PhoneUi.size(icon,14);
@@ -252,6 +260,8 @@ public final class SettingsActivity extends Activity {
         opencodeBadge = oc[1];
         aiCard.addView(divider());
 
+        navRow(aiCard,"MD",0xff16263b,BLUE,"Global Context",()->GlobalContextActivity.open(this));
+        aiCard.addView(divider());
         TextView[] vs = navRow(aiCard, "▶", 0xff122c27, GREEN,
                 "Virtual screen", () -> VScreenOverlay.show(this, this::refreshStatuses));
         vscreenDot = vs[0];
@@ -342,9 +352,9 @@ public final class SettingsActivity extends Activity {
         String owner = getString(R.string.github_owner);
         if (owner.isEmpty()) owner = getSharedPreferences("release", MODE_PRIVATE).getString("owner", "");
         final String profile = owner;
-        TextView[] updates = navRow(about, "↓", 0xff12273d, BLUE, "App updates",
-                () -> openGitHub(profile, "/AlpineTerm/releases"));
-        showDetail(updates, "Installed v" + installedVersion() + " · View GitHub releases");
+        TextView[] updates = navRow(about, "↻", 0xff12273d, BLUE, "Check for updates",
+                () -> AppUpdates.check(this,true));
+        showDetail(updates, "Automatic checks every 12 hours while using the app");
         about.addView(divider());
         TextView[] github = navRow(about, "GH", 0xff22253f, INK, "Developer on GitHub",
                 () -> openGitHub(profile, ""));
@@ -355,12 +365,6 @@ public final class SettingsActivity extends Activity {
                 return true;
             });
         }
-        about.addView(divider());
-        navRow(about, "〈〉", 0xff162d26, GREEN, "Source code",
-                () -> openGitHub(profile, "/AlpineTerm"));
-        about.addView(divider());
-        navRow(about, "!", 0xff2d2518, AMBER, "Report a problem",
-                () -> openGitHub(profile, "/AlpineTerm/issues/new"));
 
         TextView footer = PhoneUi.regular(new TextView(this));
         footer.setText("Alpine Terminal " + installedVersion() + "  ·  ARM64  ·  PRoot");
@@ -376,7 +380,7 @@ public final class SettingsActivity extends Activity {
     private String installedVersion() {
         try {
             android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(), 0);
-            return info.versionName + " · build " + info.getLongVersionCode();
+            return info.versionName;
         }
         catch (android.content.pm.PackageManager.NameNotFoundException missing) { return "unknown"; }
     }
@@ -471,6 +475,7 @@ public final class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        AppUpdates.check(this,false);
         refreshStatuses();
         if (vscreenFab != null) vscreenFab.onResume();
     }

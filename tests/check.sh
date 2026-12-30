@@ -12,12 +12,13 @@ python3 tests/chat-launch.py
 python3 tests/chat-recovery.py
 python3 tests/history-tail.py
 python3 tests/workspace-queue.py
+python3 tests/global-context.py
 python3 tests/chat-report-order.py
 python3 tests/chat-icons.py
 python3 tests/components.py
 aapt2 compile --no-crunch --dir res -o "$out/res.zip"
 aapt2 link --java "$out" -o "$out/test.apk" --manifest AndroidManifest.xml -I "$sdk" "$out/res.zip"
-cases=(ModelDiscovery BubbleWidth RunIndex ContextDigest ChatTimeline ChatTail ChatHealth ChatRetry ServiceLaunch ReplyDispatch DrawerSize ChatHistory SessionIndex ChatTheme SelectionTap ReplyState ChatChanges ReplyBlocks FileType LocalFiles OutputFolder PhoneType InstallMeter Workspace)
+cases=(GlobalRules UpdatePolicy ModelDiscovery BubbleWidth RunIndex ContextDigest ChatTimeline ChatTail ChatHealth ChatRetry ServiceLaunch ReplyDispatch DrawerSize ChatHistory SessionIndex ChatTheme SelectionTap ReplyState ChatChanges ReplyBlocks FileType LocalFiles OutputFolder PhoneType InstallMeter Workspace)
 files=()
 for name in "${cases[@]}"; do
     files+=("$src/${name/ChatRetry/ChatRunner}.java" "tests/${name}Test.java")

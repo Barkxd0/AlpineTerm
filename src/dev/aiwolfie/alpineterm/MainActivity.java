@@ -319,13 +319,14 @@ public final class MainActivity extends Activity implements TerminalViewClient, 
         bar.addView(switcher, dp(40), dp(48));
         action(bar, R.drawable.store, "Package store", v -> StoreActivity.open(this));
         View store = bar.getChildAt(bar.getChildCount() - 1);
-        TextView code = label("OC", 14, AlpineUi.TEAL);
-        code.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        code.setGravity(Gravity.CENTER);
+        android.widget.ImageButton code = new android.widget.ImageButton(this);
+        code.setImageResource(R.drawable.opencode_logo);
+        code.setScaleType(android.widget.ImageView.ScaleType.CENTER);
         code.setContentDescription("OpenCode chat");
         code.setTooltipText("OpenCode chat");
         code.setBackground(new android.graphics.drawable.InsetDrawable(
                 ripple(0xff102e30, 0xff205053), dp(3), dp(5), dp(3), dp(5)));
+        code.setPadding(0,0,0,0);
         code.setOnClickListener(v -> ChatActivity.open(this,session==null?null:session.chatKey));
         bar.addView(code, dp(44), dp(48));
         bar.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
@@ -835,6 +836,7 @@ public final class MainActivity extends Activity implements TerminalViewClient, 
     @Override
     protected void onResume() {
         super.onResume();
+        AppUpdates.check(this,false);
         if (prefs != null) {
             int latestSize = prefs.getInt("size", fontSize);
             if (latestSize != fontSize) setTextSizeSp(latestSize);

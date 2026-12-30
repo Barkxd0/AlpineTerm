@@ -1,12 +1,12 @@
-# Alpine Terminal v1.0.0-beta
+# Alpine Terminal v0.1-beta
 
-For ARM64 devices running Android 9 or later. Android version code 8. OpenCode installs separately.
+Android version code 1. For ARM64 devices running Android 9 or later. OpenCode installs separately.
 
-- Choose a project and start a chat with the Ridgeline theme.
-- Tap the highlighted down arrow to see new output while reading earlier messages.
-- Tap an interrupted reply’s status to draft a continuation. Review it before sending.
-- Open Settings → About & updates to check the installed build.
+**Installation warning** — This beta resets the version code. Android normally blocks installation over builds with a higher code, including the previous GitHub beta. Back up chats and project files before changing installations. Uninstalling deletes private app data.
 
-The APK uses the same signing certificate as the previous GitHub beta. Back up important files before installing. Uninstalling deletes private Alpine files and chats.
+- Import and review multiple AGENTS.md files in Alpine Settings → Global Context.
+- Review and run code from chat with the Play button.
+- Use the grouped chat settings menu to adjust appearance and manage OpenCode.
+- Check for updates in Alpine Settings. Android asks for confirmation before installation.
 
-Verify the downloads with the attached SHA-256 checksums. See NOTICE.md for third-party notices. Host regression tests passed. On-device testing remains pending.
+See the attached SHA-256 checksums and NOTICE.md for third-party notices. On-device testing remains pending.

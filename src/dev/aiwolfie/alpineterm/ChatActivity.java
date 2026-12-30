@@ -1249,7 +1249,8 @@ public final class ChatActivity extends Activity {
         jump.setImageResource(R.drawable.ui_jump_latest);
         jump.setColorFilter(INK);
         jump.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        jump.setPadding(dp(12),dp(12),dp(12),dp(12));
+        int jumpInset=dp(tablet?12:15);
+        jump.setPadding(jumpInset,jumpInset,jumpInset,jumpInset);
         jump.setBackground(AlpineUi.ripple(this,AlpineUi.shape(this,PANEL,edge,24),24));
         jump.setElevation(dp(4));
         jump.setOnClickListener(v->{pulse(v);jumpToLatest();});
@@ -1345,7 +1346,6 @@ public final class ChatActivity extends Activity {
             mode.setMinimumHeight(dp(34));
             PhoneUi.size(promptBtn,10.5f);
             promptBtn.setPadding(dp(8),0,dp(8),0);
-            promptBtn.setMaxWidth(dp(72));
             promptBtn.setSingleLine();
             promptBtn.setEllipsize(TextUtils.TruncateAt.END);
             promptBtn.setMinimumHeight(dp(34));
@@ -1380,6 +1380,7 @@ public final class ChatActivity extends Activity {
         LinearLayout line=box(false);
         TextView shortcut=button(">_","Local commands",accent,this::localCommands);
         shortcut.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
+        if(!tablet) PhoneUi.size(shortcut,12);
         shortcut.setGravity(Gravity.CENTER);
         shortcut.setPadding(0,0,0,0);
         shortcut.setBackgroundColor(Color.TRANSPARENT);
@@ -1407,7 +1408,7 @@ public final class ChatActivity extends Activity {
         if(!tablet) PhoneUi.regular(modelBtn);
         android.graphics.drawable.Drawable arrow=getDrawable(R.drawable.vs_down).mutate();
         arrow.setTint(accent);
-        arrow.setBounds(0,0,dp(12),dp(12));
+        arrow.setBounds(0,0,dp(tablet?12:10),dp(tablet?12:10));
         modelBtn.setCompoundDrawablesRelative(null,null,arrow,null);
         modelBtn.setCompoundDrawablePadding(dp(4));
         modelBtn.setBackground(AlpineUi.ripple(this,
@@ -1432,7 +1433,8 @@ public final class ChatActivity extends Activity {
         sendIcon = new ImageView(this);
         sendIcon.setImageResource(R.drawable.chat_send);
         sendIcon.setColorFilter(Color.WHITE);
-        FrameLayout.LayoutParams silp = new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER);
+        int sendSize=dp(tablet?16:14);
+        FrameLayout.LayoutParams silp = new FrameLayout.LayoutParams(sendSize,sendSize,Gravity.CENTER);
         sendBtn.addView(sendIcon, silp);
         actions.addView(sendBtn, dp(40), dp(40));
         // Keep the actions pinned above the editor as it grows.
@@ -1675,6 +1677,8 @@ public final class ChatActivity extends Activity {
         ImageView iv = new ImageView(this);
         iv.setImageResource(resId);
         iv.setColorFilter(tint);
+        // Shrink only the artwork. Keep the full frame for touch and accessibility.
+        if(PhoneUi.phone(this)) iconDp=Math.round(iconDp*.82f);
         int iconPx = dp(Math.min(iconDp, boxDp));
         frame.addView(iv, new FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER));
         return frame;
@@ -2639,17 +2643,18 @@ public final class ChatActivity extends Activity {
         codeWrap.setPadding(dp(10), dp(8), dp(10), dp(8));
 
         LinearLayout top = box(false);
-        top.addView(text(lang.isEmpty() ? "CODE" : lang.toUpperCase(Locale.ROOT), 10, AlpineUi.DIM), flex());
+        top.setBaselineAligned(false);
+        TextView language=text(lang.isEmpty()?"CODE":lang.toUpperCase(Locale.ROOT),10,DIM);
+        language.setSingleLine();
+        language.setEllipsize(TextUtils.TruncateAt.END);
+        top.addView(language,flex());
         if(!CodeWindow.command(lang).isEmpty())
-            top.addView(iconBox(R.drawable.chat_cursor,accent,"Review and run code",38,19,0,0,
-                ()->CodeWindow.show(this,dir,lang,content.get())),dp(38),dp(38));
-        top.addView(iconBox(R.drawable.ui_download,accent,"Save code",38,19,0,0,
-            ()->CodeWindow.save(this,lang,content.get())),dp(38),dp(38));
-        TextView open=button("⛶","View fullscreen code",accent,()->viewCode(lang,content.get()));
-        open.setBackgroundColor(Color.TRANSPARENT);
-        PhoneUi.size(open,18);
-        top.addView(open,dp(40),dp(38));
-        top.addView(copyIconButton("Copy code", v -> copyToClipboard("code",content.get())), dp(36), dp(36));
+            top.addView(iconBox(R.drawable.chat_play,accent,"Review and run code",40,20,0,0,
+                ()->CodeWindow.show(this,dir,lang,content.get(),palette)),dp(40),dp(40));
+        top.addView(iconBox(R.drawable.chat_fullscreen,accent,"View fullscreen code",40,20,0,0,
+            ()->viewCode(lang,content.get())),dp(40),dp(40));
+        top.addView(iconBox(R.drawable.ui_copy,accent,"Copy code",40,20,0,0,
+            ()->copyToClipboard("code",content.get())),dp(40),dp(40));
         codeWrap.addView(top, -1, -2);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -3486,24 +3491,46 @@ public final class ChatActivity extends Activity {
         d.show();
     }
 
-    private void settingsRow(LinearLayout list, Dialog d, int iconRes, int tint, String title, Runnable action) {
-        LinearLayout r = box(false);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(dp(16), dp(13), dp(16), dp(13));
-        r.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, 0, 0, 12), 12));
-        ImageView ic = new ImageView(this);
+    private LinearLayout settingsGroup(LinearLayout list,String title) {
+        TextView heading=text(title,12,DIM);
+        PhoneUi.bold(heading);
+        heading.setAccessibilityHeading(true);
+        heading.setPadding(dp(6),dp(12),dp(6),dp(6));
+        list.addView(heading,-1,-2);
+        LinearLayout group=box(true);
+        group.setBackground(AlpineUi.shape(this,palette.row,palette.rowBorder,15));
+        list.addView(group,-1,-2);
+        return group;
+    }
+
+    private void settingsRow(LinearLayout list,Dialog d,int iconRes,String title,Runnable action) {
+        if(list.getChildCount()>0) {
+            View divider=new View(this);
+            divider.setBackgroundColor(palette.rowBorder);
+            LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,Math.max(1,dp(1)));
+            line.setMargins(dp(46),0,dp(12),0);
+            list.addView(divider,line);
+        }
+        LinearLayout r=box(false);
+        r.setBaselineAligned(false);
+        r.setFocusable(true);
+        r.setMinimumHeight(dp(48));
+        r.setPadding(dp(14),dp(8),dp(12),dp(8));
+        r.setBackground(AlpineUi.ripple(this,AlpineUi.shape(this,0,0,14),14));
+        ImageView ic=new ImageView(this);
         ic.setImageResource(iconRes);
-        ic.setColorFilter(tint);
-        r.addView(ic, dp(19), dp(19));
-        TextView tv = text(title, 15, INK);
-        tv.setPadding(dp(14), 0, dp(10), 0);
-        tv.setSingleLine();
-        tv.setEllipsize(TextUtils.TruncateAt.END);
-        r.addView(tv, flex());
-        ImageView chev = new ImageView(this);
-        chev.setImageResource(R.drawable.ui_chevron);
-        chev.setColorFilter(DIM);
-        r.addView(chev, dp(14), dp(14));
+        if(iconRes!=R.drawable.peaks) ic.setColorFilter(accent);
+        ic.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        r.addView(ic,dp(20),dp(20));
+        TextView tv=text(title,PhoneUi.phone(this)?14:15,INK);
+        tv.setPadding(dp(12),0,dp(8),0);
+        r.addView(tv,flex());
+        if(iconRes!=R.drawable.ui_refresh) {
+            ImageView chev=new ImageView(this);
+            chev.setImageResource(R.drawable.ui_chevron);
+            chev.setColorFilter(DIM);
+            r.addView(chev,dp(15),dp(15));
+        }
         r.setOnClickListener(v -> {
             pulse(v);
             d.dismiss();
@@ -3513,7 +3540,7 @@ public final class ChatActivity extends Activity {
     }
 
     private void workspace(int tab){
-        if(tab==4){CodeWindow.show(this,dir,"","");return;}
+        if(tab==4){CodeWindow.show(this,dir,"","",palette);return;}
         if(tab==5){McpServersActivity.open(this);return;}
         save();
         startActivityForResult(new Intent(this,WorkspaceActivity.class).putExtra("dir",dir)
@@ -3523,49 +3550,49 @@ public final class ChatActivity extends Activity {
         Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
-        LinearLayout sheet = box(true);
+        LinearLayout panel=box(true);
+        panel.setGravity(Gravity.TOP);
+        panel.setBackground(AlpineUi.shape(this,palette.sheet,palette.rowBorder,22));
+        panel.setPadding(dp(12),dp(6),dp(12),dp(12));
+        LinearLayout header=box(false);
+        header.setBaselineAligned(false);
+        TextView title=text("Chat settings",17,INK);
+        title.setPadding(dp(6),0,0,0);
+        PhoneUi.bold(title);
+        title.setAccessibilityHeading(true);
+        header.addView(title,flex());
+        header.addView(iconBox(R.drawable.close,DIM,"Close settings",44,20,0,0,d::dismiss),dp(44),dp(44));
+        panel.addView(header,-1,-2);
+
+        LinearLayout sheet=box(true);
         sheet.setGravity(Gravity.TOP);
-        sheet.setPadding(dp(6), dp(10), dp(6), dp(10));
-        sheet.setBackground(AlpineUi.shape(this, palette.sheet, light ? edge : AlpineUi.BORDER_FROST, 20));
+        LinearLayout shortcuts=settingsGroup(sheet,"Shortcuts");
+        settingsRow(shortcuts,d,R.drawable.chat_folder,"Workspace",()->workspace(0));
+        settingsRow(shortcuts,d,R.drawable.terminal_status,"Return to terminal",this::terminal);
+        settingsRow(shortcuts,d,R.drawable.chat_web,"OpenCode Web UI",()->OpenCodeWebActivity.open(this));
 
-        View handle = new View(this);
-        handle.setBackground(AlpineUi.shape(this, light ? edge : AlpineUi.BORDER_FROST, 0, 3));
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(dp(40), dp(4));
-        hlp.gravity = Gravity.CENTER_HORIZONTAL;
-        hlp.bottomMargin = dp(8);
-        sheet.addView(handle, hlp);
+        LinearLayout look=settingsGroup(sheet,"Appearance");
+        settingsRow(look,d,R.drawable.chat_palette,"Themes",this::themes);
+        settingsRow(look,d,R.drawable.chat_type,"Text size & spacing",this::appearance);
 
-        int tint = light ? accent : AlpineUi.ICE;
-        settingsRow(sheet,d,R.drawable.chat_folder,tint,"Workspace · agents, tasks & memory",()->workspace(0));
-        sheet.addView(AlpineUi.hairline(this,14));
-        settingsRow(sheet, d, R.drawable.ui_chevron, tint, "OpenCode Web UI", () -> OpenCodeWebActivity.open(this));
-        sheet.addView(AlpineUi.hairline(this, 14));
-        settingsRow(sheet, d, R.drawable.ui_refresh, INK, "Reload models & service", this::bootOpenCode);
-        sheet.addView(AlpineUi.hairline(this, 14));
-        settingsRow(sheet, d, R.drawable.chat_settings, AlpineUi.MUTED, "OpenCode settings", () -> OpenCodePatchActivity.open(this));
-        sheet.addView(AlpineUi.hairline(this, 14));
-        settingsRow(sheet, d, R.drawable.chat_settings, tint, "Alpine settings", () -> SettingsActivity.open(this));
-        sheet.addView(AlpineUi.hairline(this, 14));
-        settingsRow(sheet, d, R.drawable.chat_cursor, AlpineUi.MUTED, "Return to terminal", this::onBackPressed);
-        sheet.addView(AlpineUi.hairline(this, 14));
-        settingsRow(sheet, d, R.drawable.chat_palette, AlpineUi.MUTED, "Chat appearance", this::appearance);
-        sheet.addView(AlpineUi.hairline(this, 14));
-        settingsRow(sheet, d, R.drawable.chat_palette, tint, "Themes", this::themes);
-        sheet.addView(AlpineUi.hairline(this, 14));
-        settingsRow(sheet, d, R.drawable.terminal_status, AlpineUi.MUTED, "Health & Performance", this::health);
+        LinearLayout system=settingsGroup(sheet,"App & service");
+        settingsRow(system,d,R.drawable.peaks,"Alpine settings",()->SettingsActivity.open(this));
+        settingsRow(system,d,R.drawable.chat_settings,"OpenCode settings",()->OpenCodePatchActivity.open(this));
+        settingsRow(system,d,R.drawable.chat_health,"Health & performance",this::health);
+        settingsRow(system,d,R.drawable.ui_refresh,"Reload models & service",this::bootOpenCode);
 
-        ScrollView settingsScroll=new ScrollView(this);
-        settingsScroll.addView(sheet);
-        d.setContentView(settingsScroll);
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawableResource(android.R.color.transparent);
-            w.setDimAmount(0.55f);
-            int maxW = Math.min(dp(380), (int) (getResources().getDisplayMetrics().widthPixels * 0.92f));
-            w.setLayout(maxW, -2);
-            w.setGravity(Gravity.CENTER);
-        }
+        ScrollView scrollArea=new ScrollView(this);
+        scrollArea.addView(sheet,-1,-2);
+        panel.addView(scrollArea,new LinearLayout.LayoutParams(-1,-2,1));
+        d.setContentView(panel);
+        Window w=d.getWindow();
+        w.setBackgroundDrawableResource(android.R.color.transparent);
+        w.setDimAmount(.52f);
+        w.setGravity(Gravity.CENTER);
         d.show();
+        int available=getWindow().getDecorView().getWidth();
+        if(available<=0)available=getResources().getDisplayMetrics().widthPixels;
+        w.setLayout(Math.min(dp(384),available-dp(24)),WindowManager.LayoutParams.WRAP_CONTENT);
     }
 
     private void chooseVariant() {
@@ -4146,7 +4173,7 @@ public final class ChatActivity extends Activity {
                 dismiss(); themes();
             }),dp(44),dp(44));
             int shortcut=getSharedPreferences("workspace",0).getInt("shortcut",0);
-            int[] icons={R.drawable.chat_folder,R.drawable.chat_doc,R.drawable.chat_range,R.drawable.phone_prompts,R.drawable.chat_cursor,R.drawable.store};
+            int[] icons={R.drawable.chat_folder,R.drawable.chat_doc,R.drawable.chat_range,R.drawable.phone_prompts,R.drawable.chat_settings,R.drawable.store};
             footer.addView(iconBox(icons[shortcut],accent,"Workspace shortcut",44,21,0,0,()->{
                 dismiss(); workspace(shortcut);
             }),dp(44),dp(44));
@@ -4577,6 +4604,7 @@ public final class ChatActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        AppUpdates.check(this,false);
         visible=SessionService.chatVisible=true;
         restartMotion();
         SessionService.scheduleIdle(this);

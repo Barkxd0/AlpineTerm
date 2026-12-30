@@ -52,6 +52,7 @@ final class ProjectBrain extends SQLiteOpenHelper {
         SharedPreferences p=prefs();
         String rules=p.getString("instructions:"+dir,"");
         StringBuilder context=new StringBuilder();
+        context.append(GlobalRules.compose(GlobalRules.read(app.getSharedPreferences(GlobalRules.STORE,0).getAll())));
         if(!rules.isEmpty()) context.append("Project instructions\n").append(ContextDigest.clip(rules,2000)).append('\n');
         if(p.getBoolean("retrieve:"+dir,false)){
             try {

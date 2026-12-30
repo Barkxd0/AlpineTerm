@@ -1,0 +1,7 @@
+<!-- OpenCode dark-surface mark from https://opencode.ai/favicon.svg, cropped to the symbol. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp" android:height="20dp" android:viewportWidth="320" android:viewportHeight="320">
+    <path android:fillColor="#5A5858" android:pathData="M224,128V256H96V128Z"/>
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M288,320H32V0H288Z M224,64H96V256H224Z"/>
+</vector>

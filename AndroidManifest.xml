@@ -1,7 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="dev.aiwolfie.alpineterm" android:versionCode="8" android:versionName="1.0.0-beta">
+    package="dev.aiwolfie.alpineterm" android:versionCode="1" android:versionName="0.1-beta">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="28"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
@@ -11,6 +12,8 @@
     <application android:requestLegacyExternalStorage="true" android:name=".Recovery" android:allowBackup="false" android:hasFragileUserData="false" android:extractNativeLibs="true"
         android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/opencode_network" android:label="Alpine Terminal"
         android:theme="@style/AlpineTheme" android:icon="@mipmap/alpine_launcher" android:roundIcon="@mipmap/alpine_launcher">
+        <provider android:name=".UpdateFile" android:authorities="dev.aiwolfie.alpineterm.update" android:exported="false" android:grantUriPermissions="true"/>
+        <activity android:name=".GlobalContextActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize"/>
         <activity android:name=".WorkspaceActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden"/>
         <service android:name=".AgentQueue" android:exported="false"/>
         <provider android:name=".AlpineDocuments" android:authorities="dev.aiwolfie.alpineterm.documents"
