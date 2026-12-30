@@ -91,14 +91,14 @@ public final class MainActivity extends Activity implements TerminalViewClient, 
         addToolbar();
         screen = new FrameLayout(this);
         FrameLayout frame = screen;
-        frame.setPadding(dp(4),dp(3),dp(4),dp(2));
+        frame.setPadding(dp(8),dp(8),dp(8),dp(3));
         terminal = new TerminalView(this, null);
         terminal.setTerminalViewClient(this);
         terminal.setFocusableInTouchMode(true);
         terminal.setFocusable(true);
         palette();
         terminal.setTextSize(dp(fontSize));
-        terminal.setTypeface(Typeface.MONOSPACE);
+        terminal.setTypeface(getResources().getFont(R.font.terminal_mono));
         terminal.setOnCreateContextMenuListener((menu, v, info) -> {
             menu.add("Paste").setOnMenuItemClickListener(item -> { paste(); return true; });
             menu.add("Select all").setOnMenuItemClickListener(item -> { terminal.selectTranscript(); return true; });
@@ -121,7 +121,7 @@ public final class MainActivity extends Activity implements TerminalViewClient, 
         keyRows = new LinearLayout(this);
         keyRows.setOrientation(LinearLayout.VERTICAL);
         keyRows.setBackgroundColor(PANEL);
-        keyRows.setPadding(dp(6),dp(4),dp(6),dp(6));
+        keyRows.setPadding(dp(4),dp(3),dp(4),dp(3));
         wide = getResources().getConfiguration().screenWidthDp >= 800;
         layout.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
             int width = r-l-v.getPaddingLeft()-v.getPaddingRight();
@@ -248,7 +248,7 @@ public final class MainActivity extends Activity implements TerminalViewClient, 
 
     private android.graphics.drawable.Drawable ripple(int color, int stroke) {
         return new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x3365caff),
+                android.content.res.ColorStateList.valueOf(0x3376e3cf),
                 shape(color, stroke, 10), shape(Color.WHITE, 10));
     }
 
@@ -267,15 +267,11 @@ public final class MainActivity extends Activity implements TerminalViewClient, 
         button.setImageResource(icon);
         button.setContentDescription(title);
         button.setTooltipText(title);
-        boolean store = icon == R.drawable.store;
-        if (store) button.setColorFilter(ACCENT);
-        int fill = store ? 0xff12273d : 0xff111b29;
-        int stroke = store ? AlpineUi.BORDER_FROST : AlpineUi.BORDER;
-        button.setBackground(new android.graphics.drawable.InsetDrawable(
-                ripple(fill, stroke), dp(3), dp(5), dp(3), dp(5)));
-        button.setPadding(0,0,0,0);
+        button.setBackground(ripple(Color.TRANSPARENT));
+        button.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        button.setPadding(dp(12), dp(10), dp(12), dp(10));
         button.setOnClickListener(listener);
-        bar.addView(button, new LinearLayout.LayoutParams(dp(44), dp(48)));
+        bar.addView(button, new LinearLayout.LayoutParams(dp(48), dp(48)));
     }
 
     private void addToolbar() {
@@ -285,11 +281,11 @@ public final class MainActivity extends Activity implements TerminalViewClient, 
         bar.setBackgroundColor(PANEL);
         android.widget.ImageView logo = new android.widget.ImageView(this);
         logo.setImageResource(R.drawable.peaks);
-        bar.addView(logo, dp(32), dp(32));
+        bar.addView(logo, dp(28), dp(28));
         LinearLayout heading = new LinearLayout(this);
         heading.setOrientation(LinearLayout.VERTICAL);
         heading.setPadding(dp(9),0,0,0);
-        TextView title = label("Alpine", 18, INK);
+        TextView title = label("Alpine", 16, INK);
         if(PhoneUi.phone(this)) {
             PhoneUi.size(title,15);
             PhoneUi.bold(title);
@@ -307,34 +303,27 @@ public final class MainActivity extends Activity implements TerminalViewClient, 
         switcher.setBackground(ripple(Color.TRANSPARENT));
         switcher.setTooltipText("Switch shells");
         switcher.setOnClickListener(this::showShells);
-        shellCount = label("0", 15, ACCENT);
+        shellCount = label("0", 13, ACCENT);
         shellCount.setGravity(Gravity.CENTER);
         shellCount.setIncludeFontPadding(false);
         PhoneUi.bold(shellCount);
         shellCount.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        android.graphics.drawable.GradientDrawable box = shape(0xff102338, 10);
-        box.setStroke(dp(1.4f), AlpineUi.CYAN);
+        android.graphics.drawable.GradientDrawable box = shape(0xff193439, 10);
+        box.setStroke(dp(1), AlpineUi.BORDER_FROST);
         shellCount.setBackground(box);
-        switcher.addView(shellCount, new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER));
-        bar.addView(switcher, dp(40), dp(48));
+        switcher.addView(shellCount, new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER));
+        bar.addView(switcher, dp(48), dp(48));
         action(bar, R.drawable.store, "Package store", v -> StoreActivity.open(this));
-        View store = bar.getChildAt(bar.getChildCount() - 1);
-        android.widget.ImageButton code = new android.widget.ImageButton(this);
-        code.setImageResource(R.drawable.opencode_logo);
-        code.setScaleType(android.widget.ImageView.ScaleType.CENTER);
-        code.setContentDescription("OpenCode chat");
-        code.setTooltipText("OpenCode chat");
-        code.setBackground(new android.graphics.drawable.InsetDrawable(
-                ripple(0xff102e30, 0xff205053), dp(3), dp(5), dp(3), dp(5)));
-        code.setPadding(0,0,0,0);
-        code.setOnClickListener(v -> ChatActivity.open(this,session==null?null:session.chatKey));
-        bar.addView(code, dp(44), dp(48));
+        action(bar, R.drawable.opencode_logo, "OpenCode chat",
+                v -> ChatActivity.open(this,session==null?null:session.chatKey));
         bar.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
             boolean compact = r-l < dp(600);
-            store.setVisibility(compact ? View.GONE : View.VISIBLE);
-            code.setVisibility(View.VISIBLE);
-            logo.setVisibility(PhoneUi.phone(this) && r-l<dp(370)?View.GONE:View.VISIBLE);
-            title.setVisibility(View.VISIBLE);
+            boolean showLogo = r-l >= dp(390);
+            logo.setVisibility(showLogo ? View.VISIBLE : View.GONE);
+            heading.setPadding(dp(showLogo ? 9 : 4), 0, 0, 0);
+            bar.setPadding(dp(compact ? 6 : 12), 0, dp(compact ? 2 : 4), 0);
+            String name = compact ? "Alpine" : "Alpine Terminal";
+            if (!name.contentEquals(title.getText())) title.setText(name);
         });
         action(bar, R.drawable.keyboard, "Toggle keyboard", v -> {
             terminal.requestFocus();
@@ -344,7 +333,8 @@ public final class MainActivity extends Activity implements TerminalViewClient, 
             else ime.toggleSoftInput(0,0);
         });
         action(bar, R.drawable.more, "Terminal menu", this::showActions);
-        layout.addView(bar, -1, dp(56));
+        bar.setMinimumHeight(dp(52));
+        layout.addView(bar, -1, -2);
         View divider = new View(this);
         divider.setBackgroundColor(AlpineUi.BORDER);
         layout.addView(divider, -1, Math.max(1,dp(0.8f)));
@@ -399,7 +389,7 @@ public final class MainActivity extends Activity implements TerminalViewClient, 
             shellPicker.dismiss();
             startSession();
         });
-        shellList.addView(headerRow, -1, dp(42));
+        shellList.addView(headerRow, -1, dp(48));
         for (AlpineSession item : shells.keySet()) {
             boolean active = item == session;
             String name = "Shell " + shells.get(item);
@@ -430,7 +420,6 @@ public final class MainActivity extends Activity implements TerminalViewClient, 
         android.widget.PopupMenu menu = new android.widget.PopupMenu(this, anchor);
         if (layout.getWidth() - layout.getPaddingLeft() - layout.getPaddingRight() < dp(600)) {
             menu.getMenu().add("Settings").setOnMenuItemClickListener(i -> { SettingsActivity.open(this); return true; });
-            menu.getMenu().add("Package store").setOnMenuItemClickListener(i -> { StoreActivity.open(this); return true; });
         } else {
             menu.getMenu().add("Settings & Preferences").setOnMenuItemClickListener(i -> { SettingsActivity.open(this); return true; });
         }
@@ -453,9 +442,9 @@ public final class MainActivity extends Activity implements TerminalViewClient, 
         boolean black = prefs.getBoolean("black",false);
         int bg = black ? Color.BLACK : AlpineUi.BG;
         java.util.Properties colors = new java.util.Properties();
-        colors.setProperty("background", black ? "#000000" : "#070b11");
-        colors.setProperty("foreground", "#f0f6fc");
-        colors.setProperty("cursor", "#38bdf8");
+        colors.setProperty("background", black ? "#000000" : "#090f13");
+        colors.setProperty("foreground", "#f0f7f6");
+        colors.setProperty("cursor", "#65d9ca");
         com.termux.terminal.TerminalColors.COLOR_SCHEME.updateWith(colors);
         screen.setBackgroundColor(bg);
         terminal.setBackgroundColor(bg);
@@ -634,38 +623,56 @@ public final class MainActivity extends Activity implements TerminalViewClient, 
         if (session != null) confirmClose(session,true);
     }
 
+    private int keyIcon(String key) {
+        switch (key) {
+            case "TAB": return R.drawable.key_tab;
+            case "BACKSPACE": return R.drawable.key_backspace;
+            case "ENTER": return R.drawable.key_enter;
+            case "LEFT": return R.drawable.key_left;
+            case "UP": return R.drawable.key_up;
+            case "DOWN": return R.drawable.key_down;
+            case "RIGHT": return R.drawable.key_right;
+            default: return 0;
+        }
+    }
+
     private void buildKeys() {
         keyRows.removeAllViews();
         keyRows.setVisibility(prefs.getBoolean("keys",true) ? View.VISIBLE : View.GONE);
-        String keys = wide ? KEYS.replace('\n',' ') : KEYS;
+        String keys = wide ? "ESC TAB CTRL ALT - / HOME END PGUP PGDN LEFT UP DOWN RIGHT BACKSPACE ENTER" : KEYS;
         for (String line : keys.split("\n")) {
             LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
             row.setBaselineAligned(false);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            for (String key : line.trim().split("\\s+")) {
-                TextView view = PhoneUi.regular(new TextView(this));
+            for (String key : line.split("\\s+")) {
+                int icon = keyIcon(key);
+                View view;
+                if (icon != 0) {
+                    android.widget.ImageView image = new android.widget.ImageView(this);
+                    image.setImageResource(icon);
+                    image.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+                    view = image;
+                } else {
+                    TextView text = new TextView(this);
+                    text.setTypeface(getResources().getFont(R.font.phone_bold));
+                    text.setText(key.equals("PGUP") ? "PgUp" : key.equals("PGDN") ? "PgDn"
+                            : key.substring(0, 1) + key.substring(1).toLowerCase(Locale.ROOT));
+                    text.setGravity(Gravity.CENTER);
+                    text.setIncludeFontPadding(false);
+                    text.setSingleLine();
+                    text.setHorizontallyScrolling(false);
+                    text.setPadding(dp(3), 0, dp(3), 0);
+                    int size = key.length() == 1 ? 18 : 12;
+                    text.setAutoSizeTextTypeUniformWithConfiguration(9, size, 1,
+                            android.util.TypedValue.COMPLEX_UNIT_DIP);
+                    view = text;
+                }
                 view.setTag(key);
                 view.setContentDescription(key);
-                view.setText(key.equals("UP") ? "↑" : key.equals("DOWN") ? "↓"
-                        : key.equals("LEFT") ? "←" : key.equals("RIGHT") ? "→"
-                        : key.equals("TAB") ? "↹" : key.equals("BACKSPACE") ? "⌫"
-                        : key.equals("ENTER") ? "⏎" : key);
-                view.setGravity(Gravity.CENTER);
-                view.setIncludeFontPadding(false);
-                view.setPadding(dp(2), 0, dp(2), 0);
-                view.setTextColor(key.equals("ENTER") ? PANEL : INK);
-                PhoneUi.size(view,13);
-                view.setSingleLine();
-                view.setHorizontallyScrolling(false);
-                view.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
-                if(!PhoneUi.phone(this)) view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                view.setFocusable(true);
                 view.setOnClickListener(v -> pressKey(key));
-                LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, dp(42), 1);
-                cell.setMargins(dp(2), dp(2), dp(2), dp(2));
-                row.addView(view, cell);
+                row.addView(view, new LinearLayout.LayoutParams(0, dp(46), 1));
             }
-            keyRows.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            keyRows.addView(row, -1, -2);
         }
         highlightModifiers();
     }
@@ -678,20 +685,17 @@ public final class MainActivity extends Activity implements TerminalViewClient, 
                 String tag = (String) view.getTag();
                 boolean lit = (ctrl && "CTRL".equals(tag)) || (alt && "ALT".equals(tag))
                         || (shift && "SHIFT".equals(tag));
-                boolean accent = lit || "ENTER".equals(tag);
-                view.setSelected(lit);
-                ((TextView)view).setTextColor(accent ? 0xffffffff : INK);
                 boolean arrow = "UP".equals(tag) || "DOWN".equals(tag)
                         || "LEFT".equals(tag) || "RIGHT".equals(tag);
-                if (arrow) ((TextView)view).setTextColor(ACCENT);
-                if (accent) {
-                    view.setBackground(new android.graphics.drawable.RippleDrawable(
-                            android.content.res.ColorStateList.valueOf(0x33ffffff),
-                            AlpineUi.primaryGradient(this, 10), shape(Color.WHITE, 10)));
-                } else {
-                    view.setBackground(ripple(arrow ? 0xff102438 : AlpineUi.CARD,
-                            arrow ? 0xff23476b : AlpineUi.BORDER));
-                }
+                boolean primary = lit || "ENTER".equals(tag);
+                int ink = primary ? PANEL : arrow ? ACCENT : INK;
+                int fill = primary ? ACCENT : arrow ? 0xff193b3e : 0xff19292f;
+                view.setSelected(lit);
+                if (view instanceof TextView) ((TextView) view).setTextColor(ink);
+                else ((android.widget.ImageView) view).setColorFilter(ink);
+                // Inset only the keycap so the entire cell remains tappable.
+                view.setBackground(new android.graphics.drawable.InsetDrawable(
+                        ripple(fill), dp(2), dp(3), dp(2), dp(3)));
             }
         }
     }

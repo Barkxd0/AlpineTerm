@@ -102,6 +102,8 @@ final class AlpineMcpServer {
     private Thread acceptThread;
     private int port = -1;
 
+    private volatile boolean analyzerFallbackEnabled;
+
     AlpineMcpServer(Context context) {
         this.app = context == null ? null : context.getApplicationContext();
     }
@@ -124,10 +126,11 @@ final class AlpineMcpServer {
     }
 
     boolean analyzerEnabled() {
-        return app == null || prefs(app).getBoolean(KEY_ANALYZER_ENABLED, true);
+        return app == null ? analyzerFallbackEnabled : prefs(app).getBoolean(KEY_ANALYZER_ENABLED, false);
     }
 
     void setAnalyzerEnabled(boolean enabled) {
+        analyzerFallbackEnabled = enabled;
         if (app != null) prefs(app).edit().putBoolean(KEY_ANALYZER_ENABLED, enabled).commit();
     }
 
@@ -296,7 +299,7 @@ final class AlpineMcpServer {
     String syncConfig(Context context) {
         Context ctx = context.getApplicationContext();
         boolean wantBridge = prefs(ctx).getBoolean(KEY_MCP_ENABLED, true);
-        boolean wantAnalyzer = prefs(ctx).getBoolean(KEY_ANALYZER_ENABLED, true);
+        boolean wantAnalyzer = prefs(ctx).getBoolean(KEY_ANALYZER_ENABLED, false);
         String bridgeUrl = null;
         String analyzerUrl = null;
         if (wantBridge || wantAnalyzer) {

@@ -95,13 +95,13 @@ public final class OpenCodeWebActivity extends Activity {
         titleBox.addView(statusLabel);
         bar.addView(titleBox, new LinearLayout.LayoutParams(0, -2, 1));
 
-        TextView imgBtn = pill("Image +", 0xff16263b, AlpineUi.BORDER_FROST, AlpineUi.ICE);
+        TextView imgBtn = pill("Image +", 0xff1c323a, AlpineUi.BORDER_FROST, AlpineUi.ICE);
         imgBtn.setOnClickListener(v -> pickSharedImage());
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-2, dp(34));
         ilp.rightMargin = dp(6);
         bar.addView(imgBtn, ilp);
 
-        TextView chatBtn = pill("Chat", 0xff16263b, AlpineUi.BORDER_FROST, AlpineUi.INK);
+        TextView chatBtn = pill("Chat", 0xff1c323a, AlpineUi.BORDER_FROST, AlpineUi.INK);
         chatBtn.setOnClickListener(v -> {
             ChatActivity.open(this, null);
             finish();

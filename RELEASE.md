@@ -1,12 +1,10 @@
-# Alpine Terminal v0.1-beta
+# Alpine Terminal v0.2-beta
 
-Android version code 1. For ARM64 devices running Android 9 or later. OpenCode installs separately.
+Android version code 2. For ARM64 devices running Android 9 or later. OpenCode installs separately.
 
-**Installation warning** — This beta resets the version code. Android normally blocks installation over builds with a higher code, including the previous GitHub beta. Back up chats and project files before changing installations. Uninstalling deletes private app data.
+- Tap the microphone to dictate into chat. Pause, resume, or edit the draft before sending. Hold the microphone for voice chat.
+- Browse project folders and attachments with visible paths and back navigation.
+- Open the package store from the phone toolbar.
+- Updated the launcher icon, terminal shortcuts, and phone and tablet layouts. Fixed clipping in Settings.
 
-- Import and review multiple AGENTS.md files in Alpine Settings → Global Context.
-- Review and run code from chat with the Play button.
-- Use the grouped chat settings menu to adjust appearance and manage OpenCode.
-- Check for updates in Alpine Settings. Android asks for confirmation before installation.
-
-See the attached SHA-256 checksums and NOTICE.md for third-party notices. On-device testing remains pending.
+Voice features use Android speech services and require microphone access. Live audio and on-device layout checks are pending.

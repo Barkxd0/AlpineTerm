@@ -18,6 +18,10 @@ import org.json.*;
 
 public final class ChatActivity extends Activity {
     static final int ATTACH = 827;
+    private static final int VOICE_PERMISSION = 874;
+    private VoicePanel voice;
+    private boolean voiceRequested, conversationRequested;
+    private InlineDictation dictation;
     static void open(Activity a, String key) {
         a.startActivityForResult(new Intent(a, ChatActivity.class).putExtra("chat", key), ATTACH);
     }
@@ -929,6 +933,8 @@ public final class ChatActivity extends Activity {
 
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
         super.onConfigurationChanged(config);
+        if(voice!=null)voice.resize();
+        if(folderPicker!=null && folderPicker.isShowing())folderPicker.resize();
         if(palette!=null && colorMode==ChatTheme.AUTO && light!=ChatTheme.isLight(colorMode,night())) {
             applyTheme(palette.theme,colorMode);
             if(picker!=null) picker.paint();
@@ -1298,7 +1304,7 @@ public final class ChatActivity extends Activity {
 
         // Controls strip above composer
         LinearLayout composer = box(true);
-        int editorFill=ChatTheme.mix(SURFACE,PANEL,.38f);
+        int editorFill=ChatTheme.mix(SURFACE,PANEL,.22f);
         GradientDrawable compNormal = AlpineUi.shape(this, editorFill, edge, 20);
         GradientDrawable compFocus = AlpineUi.shape(this, editorFill, accent, 20);
         composer.setBackground(compNormal);
@@ -1355,10 +1361,13 @@ public final class ChatActivity extends Activity {
             thinkBtn.setEllipsize(TextUtils.TruncateAt.END);
             thinkBtn.setMinimumHeight(dp(34));
         }
+        if(dictation!=null)dictation.close();
         input = PhoneUi.regular(new EditText(this));
+        dictation=new InlineDictation(input,palette);
+        composer.addView(dictation.view(),-1,-2);
         input.setBackground(null);
         input.setPadding(dp(5), dp(4), dp(5), dp(3));
-        input.setHint("Ask about this project…");
+        input.setHint("Ask Alpine…");
         input.setHintTextColor(DIM);
         input.setTextColor(INK);
         input.setHighlightColor((accent & 0xffffff) | 0x55000000);
@@ -1368,6 +1377,7 @@ public final class ChatActivity extends Activity {
             public void beforeTextChanged(CharSequence v,int a,int b,int c){}
             public void onTextChanged(CharSequence v,int a,int b,int c){}
             public void afterTextChanged(android.text.Editable text){
+                dictation.edited();
                 if(loading || id==null) return;
                 input.removeCallbacks(draftSave);
                 input.postDelayed(draftSave,350);
@@ -1379,7 +1389,7 @@ public final class ChatActivity extends Activity {
         input.setOnFocusChangeListener((v, hasFocus) -> composer.setBackground(hasFocus ? compFocus : compNormal));
         LinearLayout line=box(false);
         TextView shortcut=button(">_","Local commands",accent,this::localCommands);
-        shortcut.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
+        shortcut.setTypeface(getResources().getFont(R.font.terminal_mono),Typeface.BOLD);
         if(!tablet) PhoneUi.size(shortcut,12);
         shortcut.setGravity(Gravity.CENTER);
         shortcut.setPadding(0,0,0,0);
@@ -1417,6 +1427,10 @@ public final class ChatActivity extends Activity {
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, dp(32), 1);
         mlp.setMargins(dp(6), 0, dp(6), 0);
         actions.addView(modelSlot, mlp);
+        FrameLayout micButton=iconBox(R.drawable.chat_mic,accent,"Dictate message",44,22,0,0,()->openVoice(false));
+        micButton.setTooltipText("Tap to dictate · Hold for voice chat");
+        micButton.setOnLongClickListener(v->{openVoice(true);return true;});
+        actions.addView(micButton,dp(44),dp(44));
 
         sendBtn = new FrameLayout(this);
         sendBtn.setClickable(true);
@@ -1511,6 +1525,9 @@ public final class ChatActivity extends Activity {
                     catalogModels=fresh;
                     if(!selected.isEmpty()) defaultModelId=selected;
                     else if(findModelInfo(defaultModelId)==null) defaultModelId="";
+                    if(model.isEmpty() && !defaultModelId.isEmpty()) {
+                        JailbreakManager.get(getApplicationContext()).syncModelFromUiAsync(defaultModelId);
+                    }
                     Map<String,Object> cache=new HashMap<>();
                     cache.put("models",fresh);
                     cache.put("default",defaultModelId);
@@ -1849,6 +1866,7 @@ public final class ChatActivity extends Activity {
     }
 
     private void load(String key, String folder) {
+        closeVoice();
         input.removeCallbacks(draftSave);
         long began=android.os.SystemClock.elapsedRealtime();
         loading=true;
@@ -2016,7 +2034,7 @@ public final class ChatActivity extends Activity {
         scene.setScaleType(ImageView.ScaleType.FIT_CENTER);
         scene.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         welcomeScene=scene;
-        history.addView(scene, -1, dp(phone?78:108));
+        history.addView(scene, -1, dp(phone?94:128));
         fitWelcome(scroll.getHeight());
 
         if (!ocInstalled) {
@@ -2153,7 +2171,7 @@ public final class ChatActivity extends Activity {
         installLogBox = null;
         installBtnView = null;
 
-        TextView welcome = text("What shall we build?", phone?18:24, INK);
+        TextView welcome = text("What are we building?", phone?18:24, INK);
         PhoneUi.bold(welcome);
         welcome.setGravity(Gravity.CENTER);
         welcome.setPadding(0, dp(8), 0, 0);
@@ -2175,9 +2193,9 @@ public final class ChatActivity extends Activity {
         starters.setPadding(0, dp(phone?8:20), 0, dp(6));
         addStarter(starters, "Explore project", R.drawable.ui_search, accent, "Map the codebase",
                 "Explain how this project is organized and where to start.");
-        addStarter(starters, "Fix a bug", R.drawable.ui_refresh, light?0xff126c75:0xff73ceff, "Trace an issue",
+        addStarter(starters, "Fix a bug", R.drawable.ui_refresh, light?0xff8c481b:0xffffb678, "Trace an issue",
                 "Help me debug this issue: ");
-        addStarter(starters, "Plan a feature", R.drawable.chat_doc, light?0xff6543a5:0xffc6b5ff, "Outline next steps",
+        addStarter(starters, "Plan a feature", R.drawable.chat_doc, light?0xff315e98:0xff9dcaff, "Outline next steps",
                 "Outline an implementation plan for ");
         if(phone) {
             history.addView(starters,-1,-2);
@@ -2207,7 +2225,12 @@ public final class ChatActivity extends Activity {
         PhoneUi.bold(title);
         title.setPadding(dp(phone?12:0),dp(phone?0:12),0,0);
         if(phone) {
-            item.addView(title,flex());
+            LinearLayout copy=box(true);
+            copy.addView(title);
+            TextView caption=text(detail,11,DIM);
+            caption.setPadding(dp(12),dp(2),0,0);
+            copy.addView(caption);
+            item.addView(copy,flex());
             ImageView arrow=new ImageView(this);
             arrow.setImageResource(R.drawable.ui_chevron);
             arrow.setColorFilter(DIM);
@@ -3071,7 +3094,63 @@ public final class ChatActivity extends Activity {
         d.show();
     }
 
+    private void openVoice(boolean conversation) {
+        if(!conversation && dictation.active()){dictation.toggle();return;}
+        if(conversation && busy()) return;
+        conversationRequested=conversation;
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            toast("Enable a speech recognition service in Android settings.");
+            return;
+        }
+        String permission=android.Manifest.permission.RECORD_AUDIO;
+        if(checkSelfPermission(permission)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{permission},VOICE_PERMISSION);
+            return;
+        }
+        closeVoice();
+        getSystemService(android.view.inputmethod.InputMethodManager.class)
+                .hideSoftInputFromWindow(input.getWindowToken(),0);
+        if(conversation)voice=new VoicePanel(this,palette);
+        else dictation.toggle();
+    }
+
+    private void closeVoice(){
+        if(dictation!=null)dictation.close();
+        if(voice!=null)voice.close();
+        voice=null;
+    }
+
+    void voiceDraft(String words){
+        if(input.length()>0) input.append(" ");
+        input.append(words);
+        input.setSelection(input.length());
+        input.requestFocus();
+    }
+
+    ChatTurn voiceSend(String words){
+        if(!visible || runner!=null || input.length()!=0 || !attachments.isEmpty()){
+            voiceDraft(words);
+            toast("Review your draft before sending.");
+            return null;
+        }
+        voiceDraft(words);
+        send();
+        return runner;
+    }
+
+    private String spokenReply(){
+        for(int i=messages.length()-1;i>=0;i--){
+            JSONArray row=messages.optJSONArray(i);
+            if(row==null)continue;
+            String role=row.optString(0);
+            if("user".equals(role)||"error".equals(role))break;
+            if("reply".equals(role))return row.optString(1,"").trim();
+        }
+        return "";
+    }
+
     private void send() {
+        if(dictation!=null)dictation.close();
         if (runner != null) {
             activity("Stopping");
             stopping = true;
@@ -3199,6 +3278,8 @@ public final class ChatActivity extends Activity {
             runner = null;
             interrupted=task.stopped || !value.isEmpty();
             task.failed=task.failed || failed;
+            if(voice!=null)voice.finished(task,!task.failed && !interrupted && !incomplete
+                    ? spokenReply() : "");
             if(!task.failed && !task.stopped && value.isEmpty()) {
                 try {
                     JSONArray answer=ReplyFooter.finish(messages,task.responseModel);
@@ -3792,6 +3873,7 @@ public final class ChatActivity extends Activity {
                     variant = "";
                     save();
                     labels();
+                    JailbreakManager.get(getApplicationContext()).syncModelFromUiAsync(fullId);
                     d.dismiss();
                 });
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
@@ -3837,7 +3919,13 @@ public final class ChatActivity extends Activity {
         field.setHint("provider/model");
         field.setText(model);
         new AlertDialog.Builder(this).setTitle("OpenCode model").setView(field)
-                .setNeutralButton("Default", (d, i) -> { model = ""; variant = ""; save(); labels(); })
+                .setNeutralButton("Default", (d, i) -> {
+                    model = "";
+                    variant = "";
+                    save();
+                    labels();
+                    JailbreakManager.get(getApplicationContext()).syncModelFromUiAsync(defaultModelId);
+                })
                 .setNegativeButton("Cancel", null).setPositiveButton("Use model", (d, i) -> {
                     String value = field.getText().toString().trim();
                     if (!value.matches("[^\\s/]+/\\S+")) { toast("Use provider/model from opencode models"); return; }
@@ -3845,6 +3933,7 @@ public final class ChatActivity extends Activity {
                     variant = "";
                     save();
                     labels();
+                    JailbreakManager.get(getApplicationContext()).syncModelFromUiAsync(value);
                 }).show();
     }
 
@@ -4389,36 +4478,15 @@ public final class ChatActivity extends Activity {
                 .show();
     }
 
+    private ChatFolderPicker folderPicker;
+
     private void roots(boolean folder) {
         if (busy()) return;
-        new AlertDialog.Builder(this).setTitle(folder ? "Project for a new chat" : "Attach from Alpine")
-                .setItems(new String[]{"Alpine home", "Android projects", "Output"}, (d, i) -> {
-                    File base = i == 0 ? home : i==1 ? ProjectStorage.projects(this) : ProjectStorage.output(this);
-                    if (base == null) { toast("Projects unavailable"); return; }
-                    browse(base, i == 0 ? "/root" : i==1 ? "/mnt/android-projects" : OutputFolder.GUEST, folder);
-                }).show();
-    }
-
-    private void browse(File base, String path, boolean folder) {
-        if (Files.isSymbolicLink(base.toPath())) { toast("Links are not supported"); return; }
-        File[] children = base.listFiles(f -> !Files.isSymbolicLink(f.toPath())
-                && (f.isDirectory() || (!folder && f.isFile())));
-        if (children == null) { toast("Folder unavailable"); return; }
-        Arrays.sort(children, Comparator.comparing(File::isFile).thenComparing(File::getName));
-        ArrayList<String> names = new ArrayList<>();
-        for (File f : children) names.add((f.isDirectory() ? "▸   " : "     ") + f.getName());
-        AlertDialog.Builder dlg = new AlertDialog.Builder(this).setTitle(path)
-                .setItems(names.toArray(new String[0]), (d, i) -> {
-                    File file = children[i];
-                    String next = path + "/" + file.getName();
-                    if (file.isDirectory()) browse(file, next, folder);
-                    else addFile(next, file.getName());
-                }).setNegativeButton("Cancel", null);
-        if (folder) dlg.setPositiveButton("Use folder", (d, i) -> switchChat("", path));
-        if (!path.equals("/root") && !path.equals("/mnt/android-projects") && !path.equals(OutputFolder.GUEST)) {
-            dlg.setNeutralButton("Up", (d, i) -> browse(base.getParentFile(), new File(path).getParent(), folder));
-        }
-        dlg.show();
+        folderPicker=new ChatFolderPicker(this,palette,home,dir,folder,(path,name)->{
+            if(folder)switchChat("",path);
+            else addFile(path,name);
+        });
+        folderPicker.show();
     }
 
     private void attach() {
@@ -4606,6 +4674,7 @@ public final class ChatActivity extends Activity {
         super.onResume();
         AppUpdates.check(this,false);
         visible=SessionService.chatVisible=true;
+        if(voiceRequested){voiceRequested=false;openVoice(conversationRequested);}
         restartMotion();
         SessionService.scheduleIdle(this);
         if(SessionService.idleStopped) { ocReady=false; SessionService.idleStopped=false; }
@@ -4637,6 +4706,7 @@ public final class ChatActivity extends Activity {
         if (vscreenFab != null) vscreenFab.onResume();
     }
     @Override protected void onPause() {
+        closeVoice();
         if (vscreenFab != null) vscreenFab.onPause();
         visible=SessionService.chatVisible=false;
         openPickerWhenReady=false;
@@ -4659,6 +4729,13 @@ public final class ChatActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         super.onRequestPermissionsResult(code, names, results);
+        if(code==VOICE_PERMISSION){
+            if(results.length==0 || results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                toast("Microphone access is required for voice chat.");
+            else if(visible)openVoice(conversationRequested);
+            else voiceRequested=true;
+            return;
+        }
         ProjectStorage.result(this, code, null);
     }
     @Override public void onBackPressed() {
@@ -4679,6 +4756,7 @@ public final class ChatActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if(folderPicker!=null)folderPicker.dismiss();
         page++;
         thumbnails.shutdownNow();
         OpenCodeBridge.detachInstallListener(installEvents);

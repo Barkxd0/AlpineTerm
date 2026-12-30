@@ -101,10 +101,10 @@ public final class McpServersActivity extends Activity {
         v.setClickable(true);
         v.setFocusable(true);
         v.setPadding(dp(14), dp(8), dp(14), dp(8));
-        int usedFill = fill == 0xff1e293b ? 0xff142235 : fill;
+        int usedFill = fill == 0xff1e293b ? 0xff1a3036 : fill;
         int usedStroke = stroke == BORDER ? AlpineUi.BORDER_FROST : stroke;
         v.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(0x3365caff),
+                ColorStateList.valueOf(0x3376e3cf),
                 shape(usedFill, usedStroke, 20),
                 shape(Color.WHITE, 0, 20)));
         return v;
@@ -184,8 +184,7 @@ public final class McpServersActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout container = new LinearLayout(this);
-        container.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout container = AlpineUi.readingColumn(this, 740, 14);
         container.setPadding(dp(14), dp(12), dp(14), dp(36));
         scroll.addView(container);
 
@@ -477,7 +476,7 @@ public final class McpServersActivity extends Activity {
                     ? entry.name.substring(0, 2).toUpperCase(Locale.ROOT)
                     : entry.name.toUpperCase(Locale.ROOT);
             boolean isRemote = "remote".equals(entry.type);
-            c.addView(glyphBadge(g, isRemote ? 0xff1c2940 : 0xff2d2518, isRemote ? BLUE : AMBER), dp(34), dp(34));
+            c.addView(glyphBadge(g, isRemote ? 0xff1c3137 : 0xff2d2518, isRemote ? BLUE : AMBER), dp(34), dp(34));
 
             LinearLayout infoCol = new LinearLayout(this);
             infoCol.setOrientation(LinearLayout.VERTICAL);

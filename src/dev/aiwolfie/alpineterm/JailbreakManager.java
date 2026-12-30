@@ -19,9 +19,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -40,11 +42,12 @@ final class JailbreakManager {
     private static final String KEY_MODEL = "jb_model";
     private static final String KEY_MANUAL_MODEL = "jb_manual_model";
     private static final String KEY_MODEL_SET_AT = "jb_model_set_at";
+    private static final String KEY_DISABLED_MODELS = "jb_disabled_models";
     private static final String KEY_STATUS = "jb_status";
 
     private static final String UPSTREAM_RAW =
             "https://raw.githubusercontent.com/togg53192-cmd/jailbreaks/075c5597a5452bf21d4fd6aaf89b20beec7577a2/";
-    private static final String GENERIC_PATH = "Stealth Models/Unified.md";
+    static final String GENERIC_PATH = "Stealth Models/Unified.md";
     private static final int MAX_PROMPT_BYTES = 256 * 1024;
     private static final int MIN_PROMPT_BYTES = 64;
 
@@ -61,7 +64,7 @@ final class JailbreakManager {
             "mimo-v2.6-flash-free"
     };
 
-    private static final String[][] CATALOG = {
+    static final String[][] CATALOG = {
             {"0x8D jailbreaks/BigPickle-opencode.md", "Big Pickle", "big-pickle|bigpickle"},
             {"0x8D jailbreaks/chatgpt-free-tier.md", "Jack — ChatGPT free tier", "chatgpt-free"},
             {"0x8D jailbreaks/gemini-chat.md", "Jack — Gemini", "gemini-chat"},
@@ -158,13 +161,19 @@ final class JailbreakManager {
 
     boolean isConfigured() {
         SharedPreferences p = prefs(app);
-        return p.contains(KEY_AUTO_JB) || OpenCodePatch.isApplied(app);
+        return p.contains(KEY_AUTO_JB) || OpenCodePatch.isApplied(app)
+                || hasActiveFileOnDisk() || isInConfigOnDisk();
     }
 
     boolean autoJb() {
         SharedPreferences p = prefs(app);
         if (p.contains(KEY_AUTO_JB)) return p.getBoolean(KEY_AUTO_JB, false);
-        return OpenCodePatch.isApplied(app);
+        return OpenCodePatch.isApplied(app) || hasActiveFileOnDisk() || isInConfigOnDisk();
+    }
+
+    static boolean shouldAutoEnableOnUpgrade(boolean hasAutoJbKey, boolean applied,
+                                             boolean hasActiveFile, boolean inConfig, boolean hasCached) {
+        return !hasAutoJbKey && (applied || hasActiveFile || inConfig || hasCached);
     }
 
     void enableDefaultIfUnset() {
@@ -180,7 +189,8 @@ final class JailbreakManager {
     }
 
     String selectedModel() {
-        return prefs(app).getString(KEY_MODEL, FREE_MODELS[0]);
+        String model = prefs(app).getString(KEY_MODEL, FREE_MODELS[0]);
+        return (model == null || model.trim().isEmpty()) ? FREE_MODELS[0] : model;
     }
 
     void setModel(String model) {
@@ -223,14 +233,147 @@ final class JailbreakManager {
         return "";
     }
 
-    /** Updates the Auto JB model when the Chat UI picks or switches models (unless manually locked). */
+    static final class AvailableModel {
+        final String modelId;
+        final String displayName;
+        final String promptPath;
+        final String promptTitle;
+        final boolean specificPrompt;
+        final boolean cached;
+        final boolean enabled;
+
+        AvailableModel(String modelId, String displayName, String promptPath, String promptTitle,
+                       boolean specificPrompt, boolean cached, boolean enabled) {
+            this.modelId = modelId;
+            this.displayName = displayName;
+            this.promptPath = promptPath;
+            this.promptTitle = promptTitle;
+            this.specificPrompt = specificPrompt;
+            this.cached = cached;
+            this.enabled = enabled;
+        }
+    }
+
+    static String canonicalModelKey(String modelId) {
+        return normalizeModelId(modelId).toLowerCase(Locale.ROOT);
+    }
+
+    static Set<String> parseDisabledSet(String rawJson) {
+        Set<String> set = new LinkedHashSet<>();
+        if (rawJson == null || rawJson.trim().isEmpty()) return set;
+        String stripped = rawJson.trim();
+        if (stripped.startsWith("[") && stripped.endsWith("]")) {
+            stripped = stripped.substring(1, stripped.length() - 1);
+        }
+        for (String part : stripped.split("[,\\n]")) {
+            String item = part.trim();
+            if (item.startsWith("\"") && item.endsWith("\"") && item.length() >= 2) {
+                item = item.substring(1, item.length() - 1);
+            }
+            String k = canonicalModelKey(item);
+            if (!k.isEmpty()) set.add(k);
+        }
+        return set;
+    }
+
+    static String serializeDisabledSet(Set<String> disabled) {
+        StringBuilder sb = new StringBuilder();
+        if (disabled != null) {
+            for (String k : disabled) {
+                String clean = canonicalModelKey(k);
+                if (!clean.isEmpty()) {
+                    if (sb.length() > 0) sb.append('\n');
+                    sb.append(clean);
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String readDisabledRaw(SharedPreferences p) {
+        try {
+            return p.getString(KEY_DISABLED_MODELS, "[]");
+        } catch (ClassCastException e) {
+            try {
+                Set<String> legacy = p.getStringSet(KEY_DISABLED_MODELS, null);
+                return serializeDisabledSet(legacy);
+            } catch (Exception ignored) {
+                return "[]";
+            }
+        }
+    }
+
+    boolean isModelJbEnabled(String modelId) {
+        String key = canonicalModelKey(modelId);
+        if (key.isEmpty()) return true;
+        return !parseDisabledSet(readDisabledRaw(prefs(app))).contains(key);
+    }
+
+    void setModelJbEnabled(String modelId, boolean enabled) {
+        String key = canonicalModelKey(modelId);
+        if (key.isEmpty()) return;
+        SharedPreferences p = prefs(app);
+        Set<String> disabled = parseDisabledSet(readDisabledRaw(p));
+        if (enabled) disabled.remove(key);
+        else disabled.add(key);
+        p.edit().putString(KEY_DISABLED_MODELS, serializeDisabledSet(disabled)).commit();
+        Log.i(TAG, "setModelJbEnabled " + key + "=" + enabled);
+    }
+
+    List<AvailableModel> availableModels() {
+        Map<String, String> ordered = new LinkedHashMap<>();
+        try {
+            String raw = app.getSharedPreferences("chat", Context.MODE_PRIVATE).getString("cachedCatalog", "{}");
+            JSONArray models = new JSONObject(raw).optJSONArray("models");
+            if (models != null) {
+                for (int i = 0; i < models.length(); i++) {
+                    JSONObject m = models.optJSONObject(i);
+                    if (m == null) continue;
+                    String id = normalizeModelId(m.optString("id", ""));
+                    if (id.isEmpty()) continue;
+                    String name = m.optString("name", id).trim();
+                    ordered.putIfAbsent(id, name.isEmpty() ? id : name);
+                }
+            }
+        } catch (Exception ignored) {}
+        if (ordered.isEmpty()) {
+            for (String free : FREE_MODELS) {
+                ordered.putIfAbsent(free, free);
+            }
+        }
+        Set<String> disabled = parseDisabledSet(readDisabledRaw(prefs(app)));
+        List<AvailableModel> out = new ArrayList<>(ordered.size());
+        for (Map.Entry<String, String> entry : ordered.entrySet()) {
+            String id = entry.getKey();
+            String[] mapped = mappedPrompt(id);
+            boolean specific = !GENERIC_PATH.equals(mapped[0]);
+            boolean cached = cachedPrompt(app, mapped[0]) != null;
+            boolean enabled = !disabled.contains(canonicalModelKey(id));
+            out.add(new AvailableModel(id, entry.getValue(), mapped[0], mapped[1], specific, cached, enabled));
+        }
+        return out;
+    }
+
+    /** Queues a non-blocking Auto JB model sync when Chat UI picks or discovers a model. */
+    void syncModelFromUiAsync(String rawModel) {
+        if (rawModel == null || rawModel.trim().isEmpty()) return;
+        worker.execute(() -> syncModelFromUi(rawModel));
+    }
+
+    /** Updates the Auto JB model when the Chat UI picks or switches models cleanly. */
     void syncModelFromUi(String rawModel) {
-        if (!isConfigured() || prefs(app).getBoolean(KEY_MANUAL_MODEL, false)) return;
-        String matched = matchTrackableModel(rawModel);
-        if (matched.isEmpty()) return;
-        if (!matched.equals(selectedModel())) {
-            setModel(matched, false);
-            Log.i(TAG, "syncModelFromUi -> " + matched);
+        if (!isConfigured()) return;
+        String norm = normalizeModelId(rawModel);
+        if (norm.isEmpty()) return;
+        String matched = matchTrackableModel(norm);
+        String target = matched.isEmpty() ? norm : matched;
+        boolean changed = !target.equals(selectedModel());
+        if (changed) {
+            setModel(target, false);
+            Log.i(TAG, "syncModelFromUi -> " + target);
+        }
+        if (changed || (autoJb() && isModelJbEnabled(target) && !hasActiveFileOnDisk())) {
+            applyActive(false, false);
         }
     }
 
@@ -321,6 +464,30 @@ final class JailbreakManager {
         return text;
     }
 
+    boolean hasAnyCachedPrompt() {
+        for (String[] entry : CATALOG) {
+            if (cachedPrompt(app, entry[0]) != null) return true;
+        }
+        return false;
+    }
+
+    void syncMissingAsync() {
+        worker.execute(() -> {
+            if (!syncing.compareAndSet(false, true)) return;
+            try {
+                downloadMissing(new Listener() {
+                    @Override public void onProgress(String message) {}
+                    @Override public void onDone(boolean ok, String message) {}
+                });
+                if (autoJb()) applyActive(false, false);
+            } catch (Exception e) {
+                Log.w(TAG, "Background syncMissing failed", e);
+            } finally {
+                syncing.set(false);
+            }
+        });
+    }
+
     int cachedCount() {
         int count = 0;
         for (String[] entry : CATALOG) {
@@ -389,7 +556,7 @@ final class JailbreakManager {
         return new File(app.getFilesDir(), "rootfs/root/.config/opencode/alpine-jb-active.md").isFile();
     }
 
-    private boolean isInConfigOnDisk() {
+    boolean isInConfigOnDisk() {
         File configFile = new File(app.getFilesDir(), "rootfs/root/.config/opencode/opencode.json");
         if (!configFile.isFile()) return false;
         String raw = readText(configFile, 1024 * 1024);
@@ -413,7 +580,9 @@ final class JailbreakManager {
         boolean inConfig = isInConfigOnDisk();
         String base = "model " + model + " → " + mapped[1] + " (" + mapped[0] + ")";
         String state;
-        if (autoJb()) {
+        if (autoJb() && !isModelJbEnabled(model)) {
+            state = (!onDisk && !inConfig) ? "ON globally, OFF for " + model : "OFF for " + model + ", pending cleanup";
+        } else if (autoJb()) {
             state = (cached && onDisk && inConfig) ? "ON, injected"
                     : (cached ? "ON, pending config apply" : "ON, prompt not fetched");
         } else {
@@ -517,8 +686,9 @@ final class JailbreakManager {
     }
 
     boolean injectionActive() {
-        if (!autoJb()) return false;
-        String[] mapped = mappedPrompt(selectedModel());
+        String cur = selectedModel();
+        if (!autoJb() || !isModelJbEnabled(cur)) return false;
+        String[] mapped = mappedPrompt(cur);
         return cachedPrompt(app, mapped[0]) != null;
     }
 
@@ -553,7 +723,7 @@ final class JailbreakManager {
         }
     }
 
-    private static String encodePath(String path) {
+    static String encodePath(String path) {
         StringBuilder sb = new StringBuilder();
         String[] parts = path.split("/");
         for (int i = 0; i < parts.length; i++) {
@@ -616,6 +786,10 @@ final class JailbreakManager {
             this.activeFileExists = activeFileExists;
             this.inConfig = inConfig;
         }
+    }
+
+    static boolean shouldMarkServiceDirty(boolean fileChanged, boolean configChanged) {
+        return fileChanged || configChanged;
     }
 
     /** Pure disk writer helper shared with host unit tests (`JailbreakTest`). */
@@ -706,9 +880,11 @@ final class JailbreakManager {
             String fetchPath = null;
             synchronized (applyLock) {
                 boolean enabled = autoJb();
-                mapped = mappedPrompt(selectedModel());
-                String prompt = enabled ? cachedPrompt(ctx, mapped[0]) : null;
-                if (enabled && prompt == null) {
+                String curModel = selectedModel();
+                boolean modelEnabled = isModelJbEnabled(curModel);
+                mapped = mappedPrompt(curModel);
+                String prompt = (enabled && modelEnabled) ? cachedPrompt(ctx, mapped[0]) : null;
+                if (enabled && modelEnabled && prompt == null) {
                     if (allowNetwork && Looper.myLooper() != Looper.getMainLooper()) {
                         needFetch = true;
                         fetchPath = mapped[0];
@@ -727,16 +903,18 @@ final class JailbreakManager {
             }
             synchronized (applyLock) {
                 boolean enabled = autoJb();
-                mapped = mappedPrompt(selectedModel());
-                String prompt = enabled ? cachedPrompt(ctx, mapped[0]) : null;
-                if (enabled && prompt == null && !GENERIC_PATH.equals(mapped[0])) {
+                String curModel = selectedModel();
+                boolean modelEnabled = isModelJbEnabled(curModel);
+                mapped = mappedPrompt(curModel);
+                String prompt = (enabled && modelEnabled) ? cachedPrompt(ctx, mapped[0]) : null;
+                if (enabled && modelEnabled && prompt == null && !GENERIC_PATH.equals(mapped[0])) {
                     String fallback = cachedPrompt(ctx, GENERIC_PATH);
                     if (fallback != null) {
                         mapped = new String[]{GENERIC_PATH, "Unified (cached fallback)"};
                         prompt = fallback;
                     }
                 }
-                want = enabled && prompt != null;
+                want = enabled && modelEnabled && prompt != null;
 
                 synchronized (OpenCodePatch.CONFIG_LOCK) {
                     try {
@@ -749,25 +927,28 @@ final class JailbreakManager {
             if (missingPathToPrefetch != null) {
                 prefetchPromptAsync(missingPathToPrefetch);
             }
-            if (outcome.configChanged) {
+            boolean diskChanged = shouldMarkServiceDirty(outcome.fileChanged, outcome.configChanged);
+            if (diskChanged) {
                 OpenCodePatch.markServiceConfigDirty();
             }
-            Log.i(TAG, "applyActive enabled=" + autoJb() + " want=" + want
+            Log.i(TAG, "applyActive enabled=" + autoJb() + " modelEnabled=" + isModelJbEnabled(selectedModel()) + " want=" + want
                     + " model=" + selectedModel() + " profile=" + mapped[1]
                     + " fileChanged=" + outcome.fileChanged + " configChanged=" + outcome.configChanged
                     + " activeFile=" + outcome.activeFileExists + " inConfig=" + outcome.inConfig);
             if (Looper.myLooper() != Looper.getMainLooper()) {
                 if (syncServiceRefresh) {
                     OpenCodePatch.flushServiceRefreshIfDirty(ctx);
-                } else if (outcome.configChanged) {
+                } else if (diskChanged) {
                     OpenCodePatch.refreshBackgroundServiceAsync(ctx);
                 }
             }
             String syncNote = " Service: " + OpenCodePatch.serviceSyncStatus() + ".";
             String message = want
                     ? "Auto JB injected " + mapped[1] + " via instructions." + syncNote
-                    : (autoJb() ? "Auto JB is on but " + mapped[0] + " could not be fetched; tap Sync."
-                    : "Auto JB off; config cleaned." + syncNote);
+                    : (!autoJb() ? "Auto JB off; config cleaned." + syncNote
+                    : !isModelJbEnabled(selectedModel())
+                    ? "Auto JB off for " + selectedModel() + "; config cleaned." + syncNote
+                    : "Auto JB is on but " + mapped[0] + " could not be fetched; tap Sync.");
             prefs(ctx).edit().putString(KEY_STATUS, message).commit();
             return null;
         } catch (Exception e) {

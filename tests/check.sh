@@ -15,6 +15,8 @@ python3 tests/workspace-queue.py
 python3 tests/global-context.py
 python3 tests/chat-report-order.py
 python3 tests/chat-icons.py
+python3 tests/reading-width.py
+python3 tests/voice-chat.py
 python3 tests/components.py
 aapt2 compile --no-crunch --dir res -o "$out/res.zip"
 aapt2 link --java "$out" -o "$out/test.apk" --manifest AndroidManifest.xml -I "$sdk" "$out/res.zip"

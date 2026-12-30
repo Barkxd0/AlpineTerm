@@ -221,6 +221,7 @@ final class OpenCodeBridge {
             throw new IOException("OpenCode is not installed yet.");
         }
         synchronized (serviceLock) {
+            OpenCodePatch.migrateOnAppUpdate(app);
             boolean applied = OpenCodePatch.isApplied(app);
             EgressManager egress = EgressManager.get(app);
             if (applied || egress.autoEgress() || egress.warpActive()
@@ -234,6 +235,7 @@ final class OpenCodeBridge {
                 jb.applyActive(false, false);
             }
             AlpineMcpServer.get(app).syncConfig(app);
+            OpenCodePatch.flushServiceRefreshIfDirty(app);
 
             SessionEndpoint stored = readStoredEndpoint(app);
             if (stored != null && isServerHealthy(stored)) {
@@ -1032,10 +1034,27 @@ final class OpenCodeBridge {
         }
     }
 
+    private static String cachedDefaultModel(Context ctx) {
+        try {
+            String raw = ctx.getSharedPreferences("chat", Context.MODE_PRIVATE).getString("cachedCatalog", "{}");
+            return new JSONObject(raw).optString("default", "").trim();
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
     void send(String sid, String dir, String agent, String model, String prompt,
               List<String> files, BiConsumer<String, String> event) throws Exception {
-        JailbreakManager.get(app).syncModelFromUi(model);
+        String syncModel = (model == null || model.trim().isEmpty()) ? cachedDefaultModel(app) : model;
+        JailbreakManager.get(app).syncModelFromUi(syncModel);
         SessionEndpoint ep = ensureEndpoint();
+        if (syncModel.isEmpty()) {
+            String serverDefault = defaultModel(ep);
+            if (!serverDefault.isEmpty()) {
+                JailbreakManager.get(app).syncModelFromUi(serverDefault);
+                OpenCodePatch.flushServiceRefreshIfDirty(app);
+            }
+        }
         String sessionId = sid == null ? "" : sid.trim();
         if (sessionId.isEmpty()) {
             sessionId = create(ep,dir);
@@ -1673,6 +1692,28 @@ final class OpenCodeBridge {
     static boolean isStoredEndpointHealthy(Context ctx) {
         SessionEndpoint ep = readStoredEndpoint(ctx);
         return checkEndpointHealthy(ep);
+    }
+
+    /** Triggers OpenCode's in-process config/instructions reload (~100ms) without restarting proot. */
+    static boolean reloadStoredEndpoint(Context ctx) {
+        SessionEndpoint ep = readStoredEndpoint(ctx);
+        if (ep == null) return false;
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(ep.baseUrl + "api/location/reload").openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(1500);
+            conn.setReadTimeout(8000);
+            conn.setFixedLengthStreamingMode(0);
+            conn.setDoOutput(true);
+            applyAuth(conn, ep.password);
+            int code = conn.getResponseCode();
+            return code >= 200 && code < 300;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 
     static boolean isStoredEndpointReachable(Context ctx) {

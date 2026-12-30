@@ -26,7 +26,7 @@ public final class StoreActivity extends Activity {
         "Search text across files","GCC, G++ and Make","Configure native builds",
         "Rust compiler","Rust package manager","Graphics, sound and input library"};
     private static final String[] MARKS={"git","↕",">_","N","Py","pip","JS","npm","FF","▥","NV","↓","Zip","UZ","{}","rg","C+","CM","Rs","Cr","SDL"};
-    private static final int[] TINTS={0xff65caff,0xff34d399,0xff38bdf8,0xfffbbf24,0xffa78bfa,0xfff472b6};
+    private static final int[] TINTS={0xff76e3cf,0xff72e3ad,0xff65d9ca,0xffffb678,0xffa78bfa,0xfff472b6};
     private static final String[] ANDROID={"android-tools-adb","android-tools-fastboot","openjdk17-jdk","openjdk21-jdk","gradle","cmake","build-base","gdb"};
     private static final String[] DETAILS={"Android Debug Bridge","Fastboot command line","Java 17 compiler and runtime","Java 21 compiler and runtime","Build automation","Native build configuration","GCC, G++ and Make","Native debugger"};
     private static final String[] REVERSE={"re-preset-all","radare2","frida-tools","apktool","rea-agents","gdb","binutils","openjdk17-jre-headless","python3","py3-pip","nodejs","npm"};
@@ -81,7 +81,7 @@ public final class StoreActivity extends Activity {
         boolean phone=PhoneUi.phone(this);
         android.content.res.Configuration config=getResources().getConfiguration();
         boolean large=phone && config.fontScale>1.25f;
-        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout root = AlpineUi.readingColumn(this, 840, 12);
         root.setBackgroundColor(BG);root.setPadding(dp(12),dp(6),dp(12),0);setContentView(root);
         LinearLayout bar=row();root.addView(bar,-1,dp(54));
         TextView back=label("",14,BLUE);Controls.back(back);back.setOnClickListener(v->onBackPressed());
@@ -213,7 +213,7 @@ public final class StoreActivity extends Activity {
                 TextView btn=(TextView)line.getChildAt(2);
                 boolean preset=isPreset(pkg);
                 btn.setText(reading?"…":has?(preset?"Reinstall":"Manage"):(preset?"Setup":"Install"));
-                btn.setBackground(boxBg(has?0xff102c25:0xff14263b,has?0xff1d5646:AlpineUi.BORDER_FROST,11));
+                btn.setBackground(boxBg(has?0xff102c25:0xff193238,has?0xff1d5646:AlpineUi.BORDER_FROST,11));
                 btn.setTextColor(has?AlpineUi.GREEN:BLUE);
                 btn.setCompoundDrawablesWithIntrinsicBounds(phone||has||reading?0:R.drawable.ui_download,0,0,0);
                 btn.setAlpha(busy?0.55f:1f);

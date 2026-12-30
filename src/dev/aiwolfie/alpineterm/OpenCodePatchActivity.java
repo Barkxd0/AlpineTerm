@@ -43,6 +43,8 @@ public final class OpenCodePatchActivity extends Activity {
     private Switch autoJb, autoEgress, warpSwitch, vscreenSwitch;
     private TextView applyButton, syncPromptsButton, rotateButton, resetButton, saveButton;
     private TextView openVScreenButton, vscreenSizeButton, vscreenIdleButton;
+    private TextView jbModelsHeader;
+    private LinearLayout jbModelsContainer;
     private boolean applying, egressBusy, infoRunning, bindingUi;
     private final VScreenManager.StateListener vscreenListener = s -> main.post(() -> {
         if (!isFinishing() && !isDestroyed()) refreshVScreenInfo();
@@ -88,10 +90,10 @@ public final class OpenCodePatchActivity extends Activity {
         v.setFocusable(true);
         v.setMinHeight(dp(48));
         v.setPadding(dp(8), dp(9), dp(8), dp(9));
-        int usedFill = fill == 0xff1e293b ? 0xff142235 : fill;
+        int usedFill = fill == 0xff1e293b ? 0xff1a3036 : fill;
         int usedStroke = stroke == BORDER ? AlpineUi.BORDER_FROST : stroke;
         RippleDrawable r = new RippleDrawable(
-                ColorStateList.valueOf(0x3365caff),
+                ColorStateList.valueOf(0x3376e3cf),
                 shape(usedFill, usedStroke, 12),
                 shape(Color.WHITE, 0, 12));
         v.setBackground(r);
@@ -99,14 +101,17 @@ public final class OpenCodePatchActivity extends Activity {
     }
 
     private LinearLayout card() {
-        return AlpineUi.card(this);
+        LinearLayout panel = AlpineUi.card(this);
+        int pad = dp(PhoneUi.phone(this) ? 14 : 18);
+        panel.setPadding(pad, pad, pad, pad);
+        return panel;
     }
 
     private LinearLayout cardHeader(LinearLayout parent, String glyph, int badgeBg, int badgeFg, String title, TextView rightPill) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, 0, 0, dp(8));
+        row.setPadding(0, 0, 0, dp(4));
 
         TextView icon = new TextView(this);
         icon.setText(glyph);
@@ -169,30 +174,38 @@ public final class OpenCodePatchActivity extends Activity {
 
         root.addView(AlpineUi.hairline(this, 0));
 
+        boolean phone = PhoneUi.phone(this);
+        LinearLayout body = new LinearLayout(this);
+        body.setBaselineAligned(false);
+        root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout tabs = new LinearLayout(this);
-        tabs.setPadding(dp(10), dp(8), dp(10), dp(4));
-        tabs.setBackgroundColor(AlpineUi.SURFACE);
-        boolean phone=PhoneUi.phone(this);
-        if(phone) {
-            tabs.setPadding(dp(4),dp(4),dp(4),dp(4));
-            tabs.setBackground(shape(CARD,BORDER,16));
-        }
-        LinearLayout.LayoutParams tabBounds=new LinearLayout.LayoutParams(-1,-2);
-        if(phone) tabBounds.setMargins(dp(14),dp(12),dp(14),0);
-        root.addView(tabs,tabBounds);
+        tabs.setBackground(shape(AlpineUi.SURFACE, BORDER, 16));
+        tabs.setPadding(dp(4), dp(4), dp(4), dp(4));
+        body.addView(tabs);
+
         ScrollView scroll = new ScrollView(this);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        body.addView(scroll);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(14), dp(12), dp(14), dp(32));
-        scroll.addView(content);
+        scroll.addView(content, -1, -2);
 
         // Hero status + Apply button
         LinearLayout heroCard = card();
         heroCard.setBackground(AlpineUi.heroGradient(this, 18));
         content.addView(heroCard, -1, -2);
         headerBadge.setGravity(Gravity.CENTER);
-        heroCard.addView(headerBadge, -2, -2);
+        LinearLayout status = new LinearLayout(this);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        logo.setImageResource(R.drawable.opencode_logo);
+        status.addView(logo, dp(20), dp(20));
+        TextView heading = label("Installation", 15, INK);
+        PhoneUi.bold(heading);
+        heading.setPadding(dp(10), 0, dp(4), 0);
+        status.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        headerBadge.setMaxWidth(dp(128));
+        status.addView(headerBadge, -2, -2);
+        heroCard.addView(status, -1, -2);
         installView = label("Checking installed OpenCode…", 13, MUTED);
         installView.setPadding(0, dp(8), 0, 0);
         installView.setLineSpacing(0, 1.2f);
@@ -202,7 +215,8 @@ public final class OpenCodePatchActivity extends Activity {
         applyButton.setContentDescription("Apply patch and sync prompts");
         applyButton.setOnClickListener(v -> applyPatch());
         LinearLayout.LayoutParams applySize = new LinearLayout.LayoutParams(-1, -2);
-        applySize.topMargin = dp(12);
+        applySize.topMargin = dp(14);
+        applySize.gravity = Gravity.END;
         heroCard.addView(applyButton, applySize);
 
         outputView = label("", 12, INK);
@@ -225,7 +239,7 @@ public final class OpenCodePatchActivity extends Activity {
         styleSwitch(autoJb);
         autoJb.setText("Inject prompt via instructions");
         autoJb.setTextColor(INK);
-        autoJb.setTextSize(15);
+        PhoneUi.size(autoJb, 15);
         autoJb.setChecked(jb.autoJb());
         jbCard.addView(autoJb, -1, -2);
 
@@ -263,6 +277,17 @@ public final class OpenCodePatchActivity extends Activity {
         mrLp.setMargins(0, dp(4), 0, dp(8));
         jbCard.addView(modelRow, mrLp);
 
+        jbModelsHeader = label("Available model JB toggles", 12, BLUE);
+        PhoneUi.bold(jbModelsHeader);
+        jbModelsHeader.setPadding(dp(2), dp(6), dp(2), dp(4));
+        jbCard.addView(jbModelsHeader, -1, -2);
+
+        jbModelsContainer = new LinearLayout(this);
+        jbModelsContainer.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams jmcLp = new LinearLayout.LayoutParams(-1, -2);
+        jmcLp.bottomMargin = dp(8);
+        jbCard.addView(jbModelsContainer, jmcLp);
+
         jbView = label("", 12, MUTED);
         jbView.setLineSpacing(0, 1.2f);
         jbCard.addView(jbView, -1, -2);
@@ -287,7 +312,7 @@ public final class OpenCodePatchActivity extends Activity {
         // Card 2: Egress & Reset Usage
         LinearLayout egressCard = card();
         LinearLayout.LayoutParams egLp = new LinearLayout.LayoutParams(-1, -2);
-        egLp.topMargin = phone?0:dp(14);
+
         content.addView(egressCard, egLp);
         egressPill = label("Direct", 12, GREEN);
         egressPill.setPadding(dp(8), dp(3), dp(8), dp(3));
@@ -371,7 +396,7 @@ public final class OpenCodePatchActivity extends Activity {
         // Card 3: MCP Servers link (separate dedicated page)
         LinearLayout mcpLinkCard = card();
         LinearLayout.LayoutParams mlLp = new LinearLayout.LayoutParams(-1, -2);
-        mlLp.topMargin = phone?0:dp(14);
+
         content.addView(mcpLinkCard, mlLp);
         LinearLayout mcpLinkRow = new LinearLayout(this);
         mcpLinkRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -384,12 +409,12 @@ public final class OpenCodePatchActivity extends Activity {
         mcpLinkRow.setOnClickListener(v -> McpServersActivity.open(this));
 
         TextView mcpIcon = new TextView(this);
-        mcpIcon.setText("⚡");
+        mcpIcon.setText("M");
         PhoneUi.size(mcpIcon,13);
         mcpIcon.setTextColor(BLUE);
         PhoneUi.bold(mcpIcon);
         mcpIcon.setGravity(Gravity.CENTER);
-        mcpIcon.setBackground(shape(0xff14283f, 0, 9));
+        mcpIcon.setBackground(shape(0xff18353a, 0, 9));
         mcpLinkRow.addView(mcpIcon, dp(30), dp(30));
 
         LinearLayout mcpTitles = new LinearLayout(this);
@@ -398,7 +423,7 @@ public final class OpenCodePatchActivity extends Activity {
         TextView mcpT = label("MCP servers", 15, INK);
         PhoneUi.bold(mcpT);
         mcpTitles.addView(mcpT);
-        mcpTitles.addView(label(phone?"Servers and catalog":"Manage alpine-bridge, popular catalog & repos",12,MUTED));
+        mcpTitles.addView(label("Manage servers and browse the catalog", 12, MUTED));
         mcpLinkRow.addView(mcpTitles, new LinearLayout.LayoutParams(0, -2, 1));
 
         mcpLinkBadge = label("", 12, GREEN);
@@ -420,7 +445,7 @@ public final class OpenCodePatchActivity extends Activity {
 
         vscreenSwitch = new Switch(this);
         styleSwitch(vscreenSwitch);
-        vscreenSwitch.setText(phone?"Enable hidden display":"Use a virtual screen (hidden AI display)");
+        vscreenSwitch.setText("Enable hidden display for AI");
         vscreenSwitch.setTextColor(INK);
         PhoneUi.size(vscreenSwitch,15);
         vscreenSwitch.setChecked(vscreen.isEnabled());
@@ -433,7 +458,7 @@ public final class OpenCodePatchActivity extends Activity {
         vCard.addView(vscreenSwitch, -1, -2);
 
         LinearLayout vOpts = new LinearLayout(this);
-        boolean paired=phone && getResources().getConfiguration().screenWidthDp>=350
+        boolean paired=getResources().getConfiguration().screenWidthDp>=350
                 && getResources().getConfiguration().fontScale<=1.15f;
         vOpts.setOrientation(paired?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
         vscreenSizeButton = action("", FIELD, BORDER, INK);
@@ -448,7 +473,7 @@ public final class OpenCodePatchActivity extends Activity {
             PhoneUi.size(vscreenSizeButton,12);
             PhoneUi.size(vscreenIdleButton,12);
             vOpts.setBaselineAligned(false);
-            vOpts.setMeasureWithLargestChildEnabled(true);
+
         } else vHalf1.bottomMargin = dp(6);
         vOpts.addView(vscreenSizeButton, vHalf1);
         LinearLayout.LayoutParams vHalf2 = new LinearLayout.LayoutParams(-1, -2);
@@ -475,9 +500,9 @@ public final class OpenCodePatchActivity extends Activity {
         vscreenView.setLineSpacing(0, 1.2f);
         vCard.addView(vscreenView, -1, -2);
 
-        TextView footer = label("Alpine Terminal 0.1-beta  ·  ARM64  ·  PRoot", 12, 0xff64748b);
+        TextView footer = label("Alpine Terminal 0.2-beta  ·  ARM64  ·  PRoot", 12, 0xff64748b);
         if(phone) {
-            footer.setText("Alpine Terminal  ·  0.1-beta");
+            footer.setText("Alpine Terminal  ·  0.2-beta");
             PhoneUi.size(footer,11);
             footer.setTextColor(MUTED);
         }
@@ -485,29 +510,37 @@ public final class OpenCodePatchActivity extends Activity {
         footer.setPadding(0, dp(18), 0, 0);
         content.addView(footer, -1, -2);
 
+        if (state != null) {
+            section = state.getInt("settingsSection");
+        }
         installSections(root, tabs, scroll, heroCard, jbCard, egressCard, mcpLinkCard, vCard);
         vscreenFab = VScreenFab.attach(this);
     }
 
     private int section;
-    private boolean compact;
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putInt("settingsSection", section);
+    }
+
 
     private void installSections(LinearLayout root, LinearLayout tabs, ScrollView scroll,
                                  View hero, View prompts, View network, View mcp, View display) {
         String[] names = {"Setup", "Network", "Tools"};
         Runnable update = () -> {
-            tabs.setVisibility(compact ? View.VISIBLE : View.GONE);
-            hero.setVisibility(!compact || section == 0 ? View.VISIBLE : View.GONE);
+            hero.setVisibility(section == 0 ? View.VISIBLE : View.GONE);
             prompts.setVisibility(hero.getVisibility());
-            network.setVisibility(!compact || section == 1 ? View.VISIBLE : View.GONE);
-            mcp.setVisibility(!compact || section == 2 ? View.VISIBLE : View.GONE);
+            network.setVisibility(section == 1 ? View.VISIBLE : View.GONE);
+            mcp.setVisibility(section == 2 ? View.VISIBLE : View.GONE);
             display.setVisibility(mcp.getVisibility());
             for (int i = 0; i < tabs.getChildCount(); i++) {
                 TextView tab = (TextView) tabs.getChildAt(i);
                 boolean selected = i == section;
                 tab.setSelected(selected);
                 tab.setTextColor(selected ? AlpineUi.ICE : MUTED);
-                tab.setBackground(AlpineUi.ripple(this, shape(selected ? 0xff142d45 : 0,
+                tab.setBackground(AlpineUi.ripple(this, shape(selected ? 0xff1a3c40 : 0,
                         selected ? AlpineUi.BORDER_FROST : 0, 12), 12));
             }
         };
@@ -515,7 +548,7 @@ public final class OpenCodePatchActivity extends Activity {
             int index = i;
             TextView tab = label(names[i], 14, MUTED);
             tab.setGravity(Gravity.CENTER);
-            tab.setMinHeight(dp(PhoneUi.phone(this)?42:48));
+            tab.setMinHeight(dp(48));
             if(PhoneUi.phone(this)) PhoneUi.size(tab,13);
             PhoneUi.bold(tab);
             tab.setFocusable(true);
@@ -531,30 +564,60 @@ public final class OpenCodePatchActivity extends Activity {
             });
             tabs.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        compact = getResources().getConfiguration().screenWidthDp < 600;
         update.run();
-        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
-            boolean narrow = r-l < dp(600);
-            if (compact == narrow) return;
-            if (poolInput.hasFocus()) section = 1;
-            compact = narrow;
-            update.run();
+        LinearLayout body = (LinearLayout) tabs.getParent();
+        arrangeSections(body, tabs, scroll, getResources().getDisplayMetrics().widthPixels);
+        body.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+            if (r-l != or-ol && r > l) arrangeSections(body, tabs, scroll, r-l);
         });
+    }
+
+    // Keep the editor and its selection alive across rotation and split-screen resizing.
+    private void arrangeSections(LinearLayout body, LinearLayout tabs, ScrollView scroll, int width) {
+        boolean wide = width >= dp(600);
+        int rail = wide ? dp(width >= dp(800) ? 200 : 160) : 0;
+        int gutter = dp(wide ? 20 : 12);
+        int inset = Math.max(gutter, (width - rail - (wide ? gutter : 0) - dp(640)) / 2);
+        body.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        tabs.setOrientation(wide ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams nav = new LinearLayout.LayoutParams(wide ? rail : -1, -2);
+        nav.setMargins(gutter, gutter, wide ? 0 : gutter, 0);
+        tabs.setLayoutParams(nav);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(wide ? 0 : -1, wide ? -1 : 0, 1));
+        scroll.getChildAt(0).setPadding(inset, gutter, inset, dp(32));
+        LinearLayout.LayoutParams apply = (LinearLayout.LayoutParams) applyButton.getLayoutParams();
+        apply.width = wide ? -2 : -1;
+        applyButton.setMinWidth(wide ? dp(200) : 0);
+        applyButton.setLayoutParams(apply);
+        int[] icons = {R.drawable.chat_settings, R.drawable.chat_web, R.drawable.chat_folder};
+        for (int i = 0; i < tabs.getChildCount(); i++) {
+            TextView tab = (TextView) tabs.getChildAt(i);
+            tab.setLayoutParams(new LinearLayout.LayoutParams(wide ? -1 : 0, -2, wide ? 0 : 1));
+            tab.setGravity(wide ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.CENTER);
+            int pad = wide ? dp(12) : 0;
+            tab.setPadding(pad, dp(6), pad, dp(6));
+            tab.setCompoundDrawablesRelativeWithIntrinsicBounds(wide ? icons[i] : 0, 0, 0, 0);
+            tab.setCompoundDrawablePadding(dp(10));
+            tab.setCompoundDrawableTintList(new ColorStateList(
+                    new int[][] {{android.R.attr.state_selected}, {}}, new int[] {BLUE, MUTED}));
+        }
     }
 
     private void pickModelDialog() {
         JailbreakManager jb = JailbreakManager.get(this);
-        String[] models = JailbreakManager.FREE_MODELS;
-        String[] labels = new String[models.length];
+        java.util.List<JailbreakManager.AvailableModel> avail = jb.availableModels();
+        String[] models = new String[avail.size()];
+        String[] labels = new String[avail.size()];
         int checked = 0;
-        String cur = jb.selectedModel();
-        for (int i = 0; i < models.length; i++) {
-            if (models[i].equals(cur)) checked = i;
-            String[] m = jb.mappedPrompt(models[i]);
-            labels[i] = m[1] + "  (" + models[i] + ")";
+        String cur = JailbreakManager.canonicalModelKey(jb.selectedModel());
+        for (int i = 0; i < avail.size(); i++) {
+            JailbreakManager.AvailableModel am = avail.get(i);
+            models[i] = am.modelId;
+            if (JailbreakManager.canonicalModelKey(am.modelId).equals(cur)) checked = i;
+            labels[i] = am.promptTitle + " (" + am.modelId + ")" + (am.enabled ? "" : " [OFF]");
         }
         new AlertDialog.Builder(this)
-                .setTitle("Select free model")
+                .setTitle("Select available model")
                 .setSingleChoiceItems(labels, checked, (d, which) -> {
                     jb.setModel(models[which], true);
                     d.dismiss();
@@ -689,6 +752,7 @@ public final class OpenCodePatchActivity extends Activity {
         }
         String[] mapped = jb.mappedPrompt(jb.selectedModel());
         modelButton.setText("Model: " + mapped[1] + " (" + jb.selectedModel() + ")  ▾");
+        renderAvailableJbModels(jb, applied);
         jbView.setText(jb.statusText());
         String pillText = egress.activeIndex() >= 0
                 ? "Exit #" + (egress.activeIndex() + 1)
@@ -697,12 +761,90 @@ public final class OpenCodePatchActivity extends Activity {
         egressView.setText(egress.activeStatus() + "\n" + egress.lastStatus());
         AlpineMcpServer mcp = AlpineMcpServer.get(this);
         int activeCustom = AlpineMcpServer.listCustomServers(this).size();
-        int totalMcp = (mcp.enabled() ? 1 : 0) + activeCustom;
+        int totalMcp = (mcp.enabled() ? 1 : 0) + (mcp.analyzerEnabled() ? 1 : 0) + activeCustom;
         if (mcpLinkBadge != null) {
             mcpLinkBadge.setText(totalMcp == 0 ? "Off" : (totalMcp + " active"));
             mcpLinkBadge.setTextColor(totalMcp == 0 ? MUTED : GREEN);
         }
         refreshVScreenInfo();
+    }
+
+    private void renderAvailableJbModels(JailbreakManager jb, boolean applied) {
+        if (jbModelsContainer == null || jbModelsHeader == null) return;
+        jbModelsContainer.removeAllViews();
+        if (!applied) {
+            jbModelsHeader.setText("Available model JB toggles · patch OpenCode first");
+            jbModelsHeader.setTextColor(MUTED);
+            jbModelsContainer.setVisibility(View.GONE);
+            return;
+        }
+        jbModelsContainer.setVisibility(View.VISIBLE);
+        java.util.List<JailbreakManager.AvailableModel> items = jb.availableModels();
+        int onCount = 0;
+        for (JailbreakManager.AvailableModel am : items) {
+            if (am.enabled) onCount++;
+        }
+        jbModelsHeader.setText("Available model JB toggles · " + onCount + "/" + items.size() + " ON");
+        jbModelsHeader.setTextColor(jb.autoJb() ? BLUE : MUTED);
+        boolean masterOn = jb.autoJb();
+
+        for (int i = 0; i < items.size(); i++) {
+            JailbreakManager.AvailableModel am = items.get(i);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(shape(FIELD, BORDER, 10));
+            row.setPadding(dp(10), dp(7), dp(8), dp(7));
+
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            TextView title = label(am.displayName, 13, masterOn ? INK : MUTED);
+            PhoneUi.bold(title);
+            title.setSingleLine();
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            col.addView(title);
+
+            String sub = (am.cached ? "✓ " : "Pending sync · ")
+                    + am.promptTitle
+                    + (am.specificPrompt ? "" : " (generic)");
+            int subColor = !masterOn ? MUTED : (am.cached ? (am.specificPrompt ? GREEN : BLUE) : AMBER);
+            TextView subtitle = label(sub, 11, subColor);
+            subtitle.setSingleLine();
+            subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            col.addView(subtitle);
+            row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+
+            Switch sw = new Switch(this);
+            styleSwitch(sw);
+            sw.setChecked(am.enabled);
+            sw.setEnabled(masterOn);
+            sw.setOnCheckedChangeListener((btn, checked) -> {
+                if (bindingUi) return;
+                jb.setModelJbEnabled(am.modelId, checked);
+                boolean isCurrent = JailbreakManager.canonicalModelKey(am.modelId)
+                        .equals(JailbreakManager.canonicalModelKey(jb.selectedModel()));
+                if (isCurrent) {
+                    showOutput((checked ? "Enabling JB for " : "Disabling JB for ") + am.modelId + "…");
+                    jb.applyActiveAsync(new JailbreakManager.Listener() {
+                        @Override public void onProgress(String message) {}
+                        @Override public void onDone(boolean ok, String msg) {
+                            main.post(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                showOutput(msg);
+                                refreshInfo();
+                            });
+                        }
+                    });
+                } else {
+                    refreshInfo();
+                }
+            });
+            row.addView(sw, -2, -2);
+
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+            if (i > 0) rlp.topMargin = dp(6);
+            jbModelsContainer.addView(row, rlp);
+        }
     }
 
     private void cycleVScreenSize() {

@@ -1,7 +1,7 @@
 package dev.aiwolfie.alpineterm;
 
 enum ChatTheme {
-    RIDGE("Ridgeline",0x071820,0x080f19,0x62efd1),
+    RIDGE("Ridgeline",0x0c1d21,0x090f13,0x76e3cf),
     FROST("Frost",0x070b11,0x070b11,0x65caff),
     AMOLED("AMOLED",0x000000,0x000000,0x8ec5ff),
     DISCORD("Discord",0x141417,0x141417,0x949bff),

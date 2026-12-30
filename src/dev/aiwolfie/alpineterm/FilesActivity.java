@@ -68,7 +68,7 @@ public final class FilesActivity extends Activity {
     private void primary(LinearLayout bar,String label,Runnable task){
         TextView t=action(bar,label,task);
         t.setTextColor(ACCENT);PhoneUi.bold(t);
-        t.setBackground(AlpineUi.ripple(this,AlpineUi.shape(this,0xff11283d,AlpineUi.BORDER_FROST,14),14));
+        t.setBackground(AlpineUi.ripple(this,AlpineUi.shape(this,0xff193238,AlpineUi.BORDER_FROST,14),14));
         LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)t.getLayoutParams();
         lp.height=dp(38);lp.rightMargin=dp(14);lp.leftMargin=dp(6);
     }
@@ -103,7 +103,7 @@ public final class FilesActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.addView(content);
         d.setContentView(scroll);d.setCanceledOnTouchOutside(true);
         Window window=d.getWindow();
-        window.setBackgroundDrawable(rounded(0xff132232,24));
+        window.setBackgroundDrawable(rounded(0xff192b32,24));
         window.setDimAmount(.65f);
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         d.show();
@@ -126,7 +126,7 @@ public final class FilesActivity extends Activity {
             for(int k=0;k<3;k++){
                 int i=j*3+k;
                 LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);
-                tile.setGravity(Gravity.CENTER);button(tile,0xff1c3247,16);
+                tile.setGravity(Gravity.CENTER);button(tile,0xff223c43,16);
                 tile.addView(icon(FileType.of(suffix[i],i==0).icon,44));
                 TextView name=text(labels[i],14,INK);name.setGravity(Gravity.CENTER);
                 name.setPadding(0,dp(7),0,0);tile.addView(name);
@@ -339,7 +339,7 @@ public final class FilesActivity extends Activity {
     }
 
     private void list(List<LocalFiles.Entry> entries){
-        ListView list=new ListView(this);
+        ListView list = AlpineUi.readingList(this, 860, 12);
         list.setDivider(null);list.setDividerHeight(dp(8));
         list.setPadding(dp(12),dp(6),dp(12),dp(16));list.setClipToPadding(false);
         list.setAdapter(new BaseAdapter(){

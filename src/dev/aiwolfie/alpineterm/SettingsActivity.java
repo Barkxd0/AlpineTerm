@@ -59,7 +59,7 @@ public final class SettingsActivity extends Activity {
 
     private RippleDrawable rowRipple() {
         return new RippleDrawable(
-                ColorStateList.valueOf(0x2865caff),
+                ColorStateList.valueOf(0x2876e3cf),
                 null,
                 roundShape(Color.WHITE, 0, 12));
     }
@@ -79,33 +79,25 @@ public final class SettingsActivity extends Activity {
 
     private View divider() {
         View v = new View(this);
-        v.setBackgroundColor(0xff19273a);
+        v.setBackgroundColor(0xff24353c);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(0.7f)));
         lp.setMargins(dp(56), 0, dp(12), 0);
         v.setLayoutParams(lp);
         return v;
     }
 
-    private View badgeIcon(String glyph, int tintBg, int tintFg) {
-        if ("OC".equals(glyph)) {
-            android.widget.ImageView mark = new android.widget.ImageView(this);
-            mark.setBackground(roundShape(tintBg, 0, 10));
-            mark.setImageResource(R.drawable.opencode_logo);
-            mark.setScaleType(android.widget.ImageView.ScaleType.CENTER);
-            mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            return mark;
-        }
-        TextView icon = PhoneUi.regular(new TextView(this));
-        icon.setText(glyph);
-        PhoneUi.size(icon,14);
-        icon.setTextColor(tintFg);
-        PhoneUi.bold(icon);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(roundShape(tintBg, 0, 10));
-        return icon;
+    private View badgeIcon(int icon, int tintBg, int tintFg) {
+        android.widget.ImageView mark = new android.widget.ImageView(this);
+        mark.setBackground(roundShape(tintBg, 0, 11));
+        mark.setImageResource(icon);
+        if (icon != R.drawable.opencode_logo) mark.setColorFilter(tintFg);
+        mark.setPadding(dp(7),dp(7),dp(7),dp(7));
+        mark.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return mark;
     }
 
-    private TextView[] navRow(LinearLayout group, String glyph, int badgeBg, int badgeFg,
+    private TextView[] navRow(LinearLayout group, int icon, int badgeBg, int badgeFg,
                               String title, Runnable onClick) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -116,7 +108,7 @@ public final class SettingsActivity extends Activity {
         row.setPadding(dp(12), dp(12), dp(12), dp(12));
         row.setOnClickListener(v -> onClick.run());
 
-        row.addView(badgeIcon(glyph, badgeBg, badgeFg), dp(34), dp(34));
+        row.addView(badgeIcon(icon, badgeBg, badgeFg), dp(34), dp(34));
 
         TextView titleView = PhoneUi.regular(new TextView(this));
         titleView.setText(title);
@@ -156,14 +148,14 @@ public final class SettingsActivity extends Activity {
         return new TextView[]{dot, status};
     }
 
-    private void switchRow(LinearLayout group, String glyph, int badgeBg, int badgeFg,
+    private void switchRow(LinearLayout group, int icon, int badgeBg, int badgeFg,
                            String title, String key, boolean def) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
 
-        row.addView(badgeIcon(glyph, badgeBg, badgeFg), dp(34), dp(34));
+        row.addView(badgeIcon(icon, badgeBg, badgeFg), dp(34), dp(34));
 
         TextView titleView = PhoneUi.regular(new TextView(this));
         titleView.setText(title);
@@ -225,8 +217,7 @@ public final class SettingsActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout content = AlpineUi.readingColumn(this, 680, 14);
         content.setPadding(dp(14), dp(12), dp(14), dp(32));
         scroll.addView(content);
 
@@ -245,7 +236,7 @@ public final class SettingsActivity extends Activity {
         TextView hTitle = AlpineUi.label(this, "Alpine Terminal", 16, INK);
         PhoneUi.bold(hTitle);
         heroTxt.addView(hTitle);
-        heroTxt.addView(AlpineUi.label(this, "PRoot workspace · v" + installedVersion() + " · ARM64", 12, MUTED));
+        heroTxt.addView(AlpineUi.label(this, "ARM64  /  v" + installedVersion(), 12, MUTED));
         hero.addView(heroTxt, new LinearLayout.LayoutParams(0, -2, 1));
         content.addView(hero, -1, -2);
 
@@ -254,21 +245,21 @@ public final class SettingsActivity extends Activity {
         // Card 1: AI & OpenCode
         LinearLayout aiCard = card();
         content.addView(aiCard, cardLp(0));
-        TextView[] oc = navRow(aiCard, "OC", 0xff12273d, BLUE,
+        TextView[] oc = navRow(aiCard, R.drawable.opencode_logo, 0xff18353a, BLUE,
                 "OpenCode", () -> OpenCodePatchActivity.open(this));
         opencodeDot = oc[0];
         opencodeBadge = oc[1];
         aiCard.addView(divider());
 
-        navRow(aiCard,"MD",0xff16263b,BLUE,"Global Context",()->GlobalContextActivity.open(this));
+        navRow(aiCard,R.drawable.chat_doc,0xff1c323a,BLUE,"Global Context",()->GlobalContextActivity.open(this));
         aiCard.addView(divider());
-        TextView[] vs = navRow(aiCard, "▶", 0xff122c27, GREEN,
+        TextView[] vs = navRow(aiCard, R.drawable.vscreen_video, 0xff122c27, GREEN,
                 "Virtual screen", () -> VScreenOverlay.show(this, this::refreshStatuses));
         vscreenDot = vs[0];
         vscreenBadge = vs[1];
         aiCard.addView(divider());
 
-        TextView[] mcp = navRow(aiCard, "⚡", 0xff16263b, AlpineUi.CYAN,
+        TextView[] mcp = navRow(aiCard, R.drawable.pref_nodes, 0xff1c323a, AlpineUi.CYAN,
                 "MCP servers", () -> McpServersActivity.open(this));
         mcpDot = mcp[0];
         mcpBadge = mcp[1];
@@ -289,7 +280,7 @@ public final class SettingsActivity extends Activity {
         sizeReadout.setTextColor(INK);
         sizeRow.addView(sizeReadout, -1, -2);
         TextView preview = AlpineUi.label(this, "~ $ echo Alpine", currentSize, AlpineUi.TEAL);
-        preview.setTypeface(Typeface.MONOSPACE);
+        preview.setTypeface(getResources().getFont(R.font.terminal_mono));
         preview.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, dp(currentSize));
         preview.setBackground(roundShape(AlpineUi.FIELD, BORDER, 10));
         preview.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -315,30 +306,30 @@ public final class SettingsActivity extends Activity {
         termCard.addView(sizeRow, -1, -2);
         termCard.addView(divider());
 
-        switchRow(termCard, "⌨", 0xff1c2940, BLUE, "Shortcut keys", "keys", true);
+        switchRow(termCard, R.drawable.keyboard, 0xff1c3137, BLUE, "Shortcut keys", "keys", true);
         termCard.addView(divider());
-        switchRow(termCard, "⎆", 0xff1c2940, BLUE, "Show keyboard on launch", "keyboard", true);
+        switchRow(termCard, R.drawable.key_enter, 0xff1c3137, BLUE, "Show keyboard on launch", "keyboard", true);
         termCard.addView(divider());
-        switchRow(termCard, "◐", 0xff22253f, 0xffa78bfa, "Pure black background", "black", false);
+        switchRow(termCard, R.drawable.pref_moon, 0xff22253f, 0xffa78bfa, "Pure black background", "black", false);
         termCard.addView(divider());
-        switchRow(termCard, "☀", 0xff2c2416, AMBER, "Keep screen awake", "awake", false);
+        switchRow(termCard, R.drawable.pref_sun, 0xff2c2416, AMBER, "Keep screen awake", "awake", false);
 
         content.addView(AlpineUi.eyebrow(this, "Workspace & Tools"));
 
         // Card 3: Workspace & Tools
         LinearLayout toolsCard = card();
         content.addView(toolsCard, cardLp(0));
-        navRow(toolsCard, "⊞", 0xff1a2b3c, BLUE, "Package store", () -> StoreActivity.open(this));
+        navRow(toolsCard, R.drawable.store, 0xff1a2b3c, BLUE, "Package store", () -> StoreActivity.open(this));
         toolsCard.addView(divider());
-        navRow(toolsCard, "▤", 0xff2d2518, AMBER, "Files and storage", () -> FilesActivity.open(this));
+        navRow(toolsCard, R.drawable.chat_folder, 0xff2d2518, AMBER, "Files and storage", () -> FilesActivity.open(this));
         toolsCard.addView(divider());
-        navRow(toolsCard, "◈", 0xff162d26, GREEN, "Project storage", () -> ProjectStorage.show(this));
+        navRow(toolsCard, R.drawable.pref_drive, 0xff162d26, GREEN, "Project storage", () -> ProjectStorage.show(this));
         toolsCard.addView(divider());
-        navRow(toolsCard, "⚑", 0xff2a1e2e, 0xfff472b6, "Notification settings", () ->
+        navRow(toolsCard, R.drawable.pref_bell, 0xff2a1e2e, 0xfff472b6, "Notification settings", () ->
                 startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
         toolsCard.addView(divider());
-        navRow(toolsCard, "◫", 0xff22253f, MUTED, "Classic layout", () ->
+        navRow(toolsCard, R.drawable.pref_layout, 0xff22253f, MUTED, "Classic layout", () ->
                 new AlertDialog.Builder(this)
                         .setTitle("Switch to Classic?")
                         .setMessage("This closes all active shells. Files stay in Alpine.")
@@ -352,11 +343,11 @@ public final class SettingsActivity extends Activity {
         String owner = getString(R.string.github_owner);
         if (owner.isEmpty()) owner = getSharedPreferences("release", MODE_PRIVATE).getString("owner", "");
         final String profile = owner;
-        TextView[] updates = navRow(about, "↻", 0xff12273d, BLUE, "Check for updates",
+        TextView[] updates = navRow(about, R.drawable.ui_refresh, 0xff18353a, BLUE, "Check for updates",
                 () -> AppUpdates.check(this,true));
         showDetail(updates, "Automatic checks every 12 hours while using the app");
         about.addView(divider());
-        TextView[] github = navRow(about, "GH", 0xff22253f, INK, "Developer on GitHub",
+        TextView[] github = navRow(about, R.drawable.chat_web, 0xff22253f, INK, "Developer on GitHub",
                 () -> openGitHub(profile, ""));
         showDetail(github, profile.isEmpty() ? "Set GitHub username" : "@" + profile);
         if (getString(R.string.github_owner).isEmpty() && !profile.isEmpty()) {

@@ -29,7 +29,15 @@ public class McpServerTest {
             assert delConn.getResponseCode() == 204;
             delConn.disconnect();
 
-            // Standalone /analyzer endpoint checks
+            // Standalone /analyzer defaults to OFF (404), then serves 405/204 when enabled
+            assert !mcp.analyzerEnabled();
+            HttpURLConnection azOff = (HttpURLConnection) new URL("http://127.0.0.1:" + mcp.port() + "/analyzer").openConnection();
+            azOff.setRequestMethod("GET");
+            assert azOff.getResponseCode() == 404;
+            azOff.disconnect();
+
+            mcp.setAnalyzerEnabled(true);
+            assert mcp.analyzerEnabled();
             HttpURLConnection azGet = (HttpURLConnection) new URL("http://127.0.0.1:" + mcp.port() + "/analyzer").openConnection();
             azGet.setRequestMethod("GET");
             assert azGet.getResponseCode() == 405;

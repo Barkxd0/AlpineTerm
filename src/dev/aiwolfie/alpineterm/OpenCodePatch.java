@@ -27,10 +27,14 @@ final class OpenCodePatch {
     static final String PREFS = "opencode_patch";
     static final Object CONFIG_LOCK = new Object();
     private static final Object SERVICE_LOCK = new Object();
+    private static final Object UPGRADE_LOCK = new Object();
     private static final String TAG = "AlpinePatch";
     private static final String KEY_APPLIED = "applied";
     private static final String KEY_APPLIED_BINARY = "applied_binary";
     private static final String KEY_LAST_APPLY = "last_apply";
+    private static final String KEY_APP_STAMP = "app_update_stamp";
+    private static volatile boolean upgradeChecked = false;
+    private static volatile boolean bgUpgradeSyncPending = false;
 
     private static final String[] CANDIDATES = {
             "/root/.opencode/bin/opencode",
@@ -58,6 +62,7 @@ final class OpenCodePatch {
     private static final AtomicBoolean applying = new AtomicBoolean(false);
     private static final AtomicBoolean serviceRefreshPending = new AtomicBoolean(false);
     private static volatile boolean serviceConfigDirty = false;
+    private static volatile boolean forceServiceRestart = false;
     private static volatile String lastServiceSync = "idle";
 
     static void markServiceConfigDirty() {
@@ -228,7 +233,7 @@ final class OpenCodePatch {
                     @Override public void onDone(boolean ok, String message) {}
                 });
                 listener.onProgress("Writing OpenCode config and profile hook…");
-                String applyError = jb.applyActive();
+                String applyError = jb.applyActive(false, true);
                 if (applyError != null) {
                     finalMessage = "Patch failed: " + applyError;
                     prefs(app).edit().putString(KEY_LAST_APPLY, finalMessage).apply();
@@ -244,6 +249,7 @@ final class OpenCodePatch {
                     listener.onDone(false, finalMessage);
                     return;
                 }
+                flushServiceRefreshIfDirty(app);
                 if (jb.autoJb() && !jb.injectionActive()) {
                     finalMessage = "Patch incomplete: the jailbreak prompt for " + jb.selectedModel()
                             + " could not be fetched. Check the connection and tap Apply patch again.";
@@ -323,21 +329,30 @@ final class OpenCodePatch {
         refreshBackgroundServiceIfRunning(ctx.getApplicationContext());
     }
 
-    /** Restarts an active background `opencode service` (when `service.json` exists) so it picks up config changes. */
+    /** Reloads or restarts an active background `opencode service` so it picks up config/instruction changes. */
     static void refreshBackgroundServiceIfRunning(Context ctx) {
         synchronized (SERVICE_LOCK) {
+            if (!serviceConfigDirty) return;
             File svcFile = new File(ctx.getFilesDir(), "rootfs/root/.local/state/opencode/service.json");
             if (!svcFile.isFile()) {
                 serviceConfigDirty = false;
+                forceServiceRestart = false;
                 lastServiceSync = "no service";
                 return;
             }
             String binary = guestBinary(ctx);
             if (binary == null) {
                 serviceConfigDirty = false;
+                forceServiceRestart = false;
                 return;
             }
             boolean httpHealthy = OpenCodeBridge.isStoredEndpointHealthy(ctx);
+            if (httpHealthy && !forceServiceRestart && OpenCodeBridge.reloadStoredEndpoint(ctx)) {
+                serviceConfigDirty = false;
+                lastServiceSync = "reloaded";
+                Log.i(TAG, "service location.reload ok");
+                return;
+            }
             File out = null;
             Process process = null;
             Process rproc = null;
@@ -423,6 +438,7 @@ final class OpenCodePatch {
                 Log.i(TAG, "service stop+start ok=" + restarted + " out=" + rout);
 
                 serviceConfigDirty = !restarted;
+                if (restarted) forceServiceRestart = false;
                 lastServiceSync = restarted ? "reloaded" : "reload pending";
             } catch (Exception e) {
                 Log.w(TAG, "refreshBackgroundServiceIfRunning", e);
@@ -448,9 +464,75 @@ final class OpenCodePatch {
         return OpenCodeBridge.isStoredEndpointHealthy(ctx);
     }
 
+    /**
+     * Migrates OpenCode patch & Auto JB state after an in-place APK update so existing installs
+     * preserve JB settings, drop stale `service.json` from killed pre-update daemons, and reload
+     * any surviving daemon against the updated app's proxy/instructions.
+     */
+    static boolean migrateOnAppUpdate(Context context) {
+        if (upgradeChecked) return false;
+        synchronized (UPGRADE_LOCK) {
+            if (upgradeChecked) return false;
+            final Context app = context.getApplicationContext();
+            String stamp = "";
+            try {
+                android.content.pm.PackageInfo pkg = app.getPackageManager()
+                        .getPackageInfo(app.getPackageName(), 0);
+                stamp = pkg.getLongVersionCode() + ":" + pkg.lastUpdateTime;
+            } catch (Exception ignored) {}
+            SharedPreferences p = prefs(app);
+            String prev = p.getString(KEY_APP_STAMP, "");
+            boolean updated = !stamp.isEmpty() && !stamp.equals(prev);
+            if (updated) {
+                String binary = guestBinary(app);
+                JailbreakManager jb = JailbreakManager.get(app);
+                if (binary != null) {
+                    boolean hasActiveFile = jb.hasActiveFileOnDisk();
+                    boolean inConfig = jb.isInConfigOnDisk();
+                    boolean hadDiskPatch = hasActiveFile || inConfig || EgressManager.hasProfile(app);
+                    SharedPreferences.Editor ed = p.edit();
+                    if (!p.contains(KEY_APPLIED) && hadDiskPatch) {
+                        ed.putBoolean(KEY_APPLIED, true);
+                        ed.putString(KEY_APPLIED_BINARY, binary);
+                    }
+                    boolean applied = p.getBoolean(KEY_APPLIED, false) || hadDiskPatch;
+                    if (JailbreakManager.shouldAutoEnableOnUpgrade(
+                            p.contains("auto_jb"), applied, hasActiveFile, inConfig, jb.hasAnyCachedPrompt())) {
+                        ed.putBoolean("auto_jb", true);
+                    }
+                    String curModel = jb.selectedModel();
+                    String norm = JailbreakManager.normalizeModelId(curModel);
+                    if (!norm.isEmpty() && !norm.equals(curModel)) {
+                        ed.putString("jb_model", norm);
+                    }
+                    ed.commit();
+                }
+                File svcFile = new File(app.getFilesDir(), "rootfs/root/.local/state/opencode/service.json");
+                if (svcFile.isFile()) {
+                    if (!OpenCodeBridge.isStoredEndpointHealthy(app)) {
+                        svcFile.delete();
+                    } else {
+                        forceServiceRestart = true;
+                        markServiceConfigDirty();
+                    }
+                }
+                p.edit().putString(KEY_APP_STAMP, stamp).commit();
+                bgUpgradeSyncPending = true;
+                Log.i(TAG, "Migrated OpenCodePatch state for app update: " + stamp);
+            }
+            upgradeChecked = true;
+            return updated;
+        }
+    }
+
     /** Restores gateway routing, JB instructions, the built-in MCP server, and the log watcher on startup. */
     static void startBackground(Context context) {
         final Context app = context.getApplicationContext();
+        boolean updated = migrateOnAppUpdate(app);
+        if (bgUpgradeSyncPending) {
+            updated = true;
+            bgUpgradeSyncPending = false;
+        }
         boolean installed = isInstalled(app);
         boolean applied = isApplied(app);
         JailbreakManager jb = JailbreakManager.get(app);
@@ -470,10 +552,16 @@ final class OpenCodePatch {
                 egress.startWatcher(app);
             }
             if (wantedJb) {
-                jb.applyActive(false, false);
+                jb.applyActive(updated, updated);
+                if (updated && jb.autoJb()) {
+                    jb.syncMissingAsync();
+                }
             }
             if (wantedMcp) {
                 AlpineMcpServer.get(app).syncConfig(app);
+            }
+            if (updated) {
+                flushServiceRefreshIfDirty(app);
             }
         } catch (Exception e) {
             Log.w(TAG, "startBackground", e);

@@ -76,8 +76,8 @@ public final class ClassicActivity extends Activity implements TerminalViewClien
         TextView mode = PhoneUi.regular(new TextView(this));
         mode.setText(Recovery.prefs(this).contains("report")
                 ? "Classic  ·  View crash details" : "Alpine  ·  Classic     ›     Interface settings");
-        mode.setTextColor(0xffa3dafa);
-        mode.setBackgroundColor(0xff101820);
+        mode.setTextColor(AlpineUi.ICE);
+        mode.setBackgroundColor(AlpineUi.SURFACE);
         mode.setGravity(Gravity.CENTER_VERTICAL);
         mode.setPadding(dp(14),0,dp(10),0);
         mode.setTextSize(14);
@@ -110,7 +110,7 @@ public final class ClassicActivity extends Activity implements TerminalViewClien
 
         status = PhoneUi.regular(new TextView(this));
         status.setText("Preparing Alpine Linux…");
-        status.setTextColor(0xff9fd3ff);
+        status.setTextColor(AlpineUi.ICE);
         status.setTextSize(16);
         status.setGravity(Gravity.CENTER);
         status.setPadding(dp(24), dp(24), dp(24), dp(24));
@@ -121,7 +121,7 @@ public final class ClassicActivity extends Activity implements TerminalViewClien
 
         keyRows = new LinearLayout(this);
         keyRows.setOrientation(LinearLayout.VERTICAL);
-        keyRows.setBackgroundColor(0xff101820);
+        keyRows.setBackgroundColor(AlpineUi.SURFACE);
         layout.addView(keyRows, new LinearLayout.LayoutParams(-1, -2));
         buildKeys();
         setContentView(layout);
@@ -220,7 +220,7 @@ public final class ClassicActivity extends Activity implements TerminalViewClien
                         : key.equals("TAB") ? "↹" : key.equals("BACKSPACE") ? "⌫"
                         : key.equals("ENTER") ? "⏎" : key);
                 view.setGravity(Gravity.CENTER);
-                view.setTextColor(0xffe8f1f8);
+                view.setTextColor(AlpineUi.INK);
                 view.setTextSize(key.length() == 1 ? 17 : key.length() > 5 ? 10 : 12);
                 view.setOnClickListener(v -> pressKey(key));
                 row.addView(view, new LinearLayout.LayoutParams(0, dp(40), 1));
@@ -238,7 +238,7 @@ public final class ClassicActivity extends Activity implements TerminalViewClien
                 String tag = (String) view.getTag();
                 boolean lit = (ctrl && "CTRL".equals(tag)) || (alt && "ALT".equals(tag))
                         || (shift && "SHIFT".equals(tag));
-                view.setBackgroundColor(lit ? 0xff245788 : Color.TRANSPARENT);
+                view.setBackgroundColor(lit ? AlpineUi.PRIMARY : Color.TRANSPARENT);
             }
         }
     }

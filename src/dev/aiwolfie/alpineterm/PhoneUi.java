@@ -1,7 +1,6 @@
 package dev.aiwolfie.alpineterm;
 
 import android.content.Context;
-import android.graphics.Typeface;
 import android.widget.TextView;
 
 /** Keep tablet typography and the user's Android text scale. */
@@ -11,7 +10,7 @@ final class PhoneUi {
     }
 
     static <T extends TextView> T regular(T view) {
-        if(phone(view.getContext())) view.setTypeface(view.getResources().getFont(R.font.phone_sans));
+        view.setTypeface(view.getResources().getFont(R.font.phone_sans));
         return view;
     }
 
@@ -24,7 +23,6 @@ final class PhoneUi {
     }
 
     static void bold(TextView view) {
-        view.setTypeface(phone(view.getContext()) ? view.getResources().getFont(R.font.phone_bold)
-                                                  : Typeface.DEFAULT_BOLD);
+        view.setTypeface(view.getResources().getFont(R.font.phone_bold));
     }
 }

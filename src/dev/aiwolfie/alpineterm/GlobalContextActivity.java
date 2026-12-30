@@ -42,8 +42,7 @@ public final class GlobalContextActivity extends Activity {
         files=GlobalRules.read(prefs.getAll());
         ScrollView scroll=new ScrollView(this);
         scroll.setBackgroundColor(BG);
-        list=new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
+        list = AlpineUi.readingColumn(this, 680, 14);
         list.setPadding(px(14),px(10),px(14),px(24));
         scroll.addView(list,-1,-2);
         setContentView(scroll);

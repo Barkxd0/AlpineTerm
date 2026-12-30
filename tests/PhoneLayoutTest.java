@@ -11,6 +11,23 @@ public final class PhoneLayoutTest {
     public static void main(String[] args) throws Exception {
         Font bold=Font.createFont(Font.TRUETYPE_FONT,new File("res/font/phone_bold.ttf"));
         Font regular=Font.createFont(Font.TRUETYPE_FONT,new File("res/font/phone_sans.ttf"));
+        Font mono=Font.createFont(Font.TRUETYPE_FONT,new File("res/font/terminal_mono.ttf")).deriveFont(14f);
+        for (char c=32; c<127; c++) {
+            assert mono.canDisplay(c);
+            assert width(mono,String.valueOf(c))==width(mono,"X") : c;
+        }
+        for (int screen:new int[]{320,360,370,389,390,412,599,600,720,800,960,1280}) {
+            int actions=5; // Shell picker, package store, OpenCode, keyboard, menu
+            int heading=screen-(screen<600?8:16)-(screen<390?4:37)-48*actions;
+            assert width(bold.deriveFont(16f),screen<600?"Alpine":"Alpine Terminal")<=heading;
+            for (int height:new int[]{320,800}) {
+                int columns=screen>=800 || (screen>=600 && height<480)?16:8;
+                int slot=(screen-8)/columns-6;
+                for(String key:new String[]{"Esc","Ctrl","Alt","Home","End","PgUp","PgDn"})
+                    assert width(bold.deriveFont(9f),key)<=slot : screen+" "+key;
+            }
+        }
+        System.out.println("Terminal ASCII widths, headers and shortcut labels checked");
         int checks=0;
         for(int phone:new int[]{320,350,360,384,393,412,480,540}) {
             for(float scale:new float[]{1,1.15f,1.3f,1.5f,2}) {

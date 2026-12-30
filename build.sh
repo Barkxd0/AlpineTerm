@@ -43,5 +43,5 @@ if [[ ! -f "$key" ]]; then
         -dname 'CN=Alpine Terminal Local Build')
 fi
 "$tools/apksigner" sign --ks "$key" --ks-key-alias alpine --ks-pass pass:android \
-    --out AlpineTerm-v0.1-beta.apk "$out/aligned.apk"
-"$tools/apksigner" verify --verbose AlpineTerm-v0.1-beta.apk
+    --out AlpineTerm-v0.2-beta.apk "$out/aligned.apk"
+"$tools/apksigner" verify --verbose AlpineTerm-v0.2-beta.apk

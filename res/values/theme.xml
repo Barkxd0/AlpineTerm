@@ -1,19 +1,19 @@
 <resources>
     <style name="AlpineTheme" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#070B11</item>
-        <item name="android:colorBackground">#070B11</item>
-        <item name="android:colorAccent">#38BDF8</item>
-        <item name="android:colorControlNormal">#8CA3BD</item>
-        <item name="android:colorControlHighlight">#3338BDF8</item>
-        <item name="android:textColorPrimary">#F0F6FC</item>
-        <item name="android:textColorSecondary">#8CA3BD</item>
+        <item name="android:windowBackground">#090F13</item>
+        <item name="android:colorBackground">#090F13</item>
+        <item name="android:colorAccent">#65D9CA</item>
+        <item name="android:colorControlNormal">#A3B9BC</item>
+        <item name="android:colorControlHighlight">#3365D9CA</item>
+        <item name="android:textColorPrimary">#F0F7F6</item>
+        <item name="android:textColorSecondary">#A3B9BC</item>
         <item name="android:popupMenuStyle">@style/AlpinePopup</item>
         <item name="android:actionOverflowMenuStyle">@style/AlpinePopup</item>
         <item name="android:panelBackground">@drawable/navy_panel</item>
         <item name="android:alertDialogTheme">@style/AlpineDialog</item>
         <item name="android:dialogTheme">@style/AlpineDialog</item>
-        <item name="android:statusBarColor">#0B121C</item>
-        <item name="android:navigationBarColor">#0B121C</item>
+        <item name="android:statusBarColor">#0E171C</item>
+        <item name="android:navigationBarColor">#0E171C</item>
     </style>
     <style name="AlpinePopup" parent="@android:style/Widget.Material.PopupMenu">
         <item name="android:popupBackground">@drawable/navy_panel</item>
@@ -21,12 +21,12 @@
     </style>
     <style name="AlpineDialog" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/navy_panel</item>
-        <item name="android:colorBackground">#111B29</item>
-        <item name="android:colorAccent">#38BDF8</item>
-        <item name="android:colorControlNormal">#8CA3BD</item>
-        <item name="android:colorControlHighlight">#3338BDF8</item>
-        <item name="android:textColorPrimary">#F0F6FC</item>
-        <item name="android:textColorSecondary">#8CA3BD</item>
+        <item name="android:colorBackground">#142127</item>
+        <item name="android:colorAccent">#65D9CA</item>
+        <item name="android:colorControlNormal">#A3B9BC</item>
+        <item name="android:colorControlHighlight">#3365D9CA</item>
+        <item name="android:textColorPrimary">#F0F7F6</item>
+        <item name="android:textColorSecondary">#A3B9BC</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:popupMenuStyle">@style/AlpinePopup</item>
     </style>

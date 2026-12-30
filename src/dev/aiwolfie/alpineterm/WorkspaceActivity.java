@@ -28,9 +28,8 @@ public final class WorkspaceActivity extends Activity {
         return v;
     }
     private TextView label(String s,int size,int ink){
-        TextView v=new TextView(this);
-        v.setText(s);v.setTextColor(ink);v.setTextSize(size);
-        v.setTypeface(Typeface.create(size>=16?"sans-serif-medium":"sans-serif",0));
+        TextView v=AlpineUi.label(this,s,size,ink);
+        if (size>=16) PhoneUi.bold(v);
         v.setPadding(dp(8),dp(6),dp(8),dp(6));
         return v;
     }
@@ -103,7 +102,8 @@ public final class WorkspaceActivity extends Activity {
             v.setPadding(dp(2),0,dp(2),0);
             if(i==tab){v.setTextColor(color.onAccent);v.setBackground(AlpineUi.shape(this,color.accent,0,14));}
         }
-        scroll=new ScrollView(this);list=box(true);
+        scroll=new ScrollView(this);list = AlpineUi.readingColumn(this, 760, 4);
+        list.setGravity(Gravity.CENTER_VERTICAL);
         list.setPadding(dp(4),dp(6),dp(4),dp(24));scroll.addView(list);
         root.addView(scroll,wide?new LinearLayout.LayoutParams(0,-1,1):new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
