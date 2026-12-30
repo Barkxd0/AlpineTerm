@@ -1320,6 +1320,14 @@ public final class ChatActivity extends Activity {
         mode.setPadding(dp(10), 0, dp(10), 0);
         mode.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, modeFill, modeStroke, 14), 14));
         options.addView(mode);
+        approvalChip=button("Approvals","OpenCode approvals",accent,this::approvals);
+        PhoneUi.size(approvalChip,tablet?11:10.5f);
+        PhoneUi.bold(approvalChip);
+        approvalChip.setMinimumHeight(dp(28));
+        approvalChip.setPadding(dp(9),0,dp(9),0);
+        LinearLayout.LayoutParams approvalBounds=new LinearLayout.LayoutParams(-2,-2);
+        approvalBounds.leftMargin=dp(5);
+        options.addView(approvalChip,approvalBounds);
 
         thinkBtn = button("", "Thinking level", INK, this::chooseVariant);
         PhoneUi.size(thinkBtn,11);
@@ -1462,6 +1470,11 @@ public final class ChatActivity extends Activity {
         toolbar.addView(tools,flex());
         toolbar.addView(iconBox(R.drawable.terminal_status,INK,"Terminal",40,20,0,0,this::terminal),dp(40),dp(40));
         toolbar.addView(iconBox(R.drawable.chat_settings,INK,"Settings",40,20,0,0,this::settings),dp(40),dp(40));
+        approvalCard=box(true);
+        approvalCard.setPadding(dp(12),dp(8),dp(12),0);
+        approvalCard.setBackground(AlpineUi.shape(this,palette.sheet,accent,14));
+        dock.addView(approvalCard,-1,-2);
+        showApproval();
         dock.addView(toolbar,-1,-2);
         dock.addView(composer,-1,-2);
 
@@ -1770,6 +1783,7 @@ public final class ChatActivity extends Activity {
         heading.setTooltipText(heading.getText());
         project.setText((dir.equals("/") ? "/" : new File(dir).getName()) + " ▾");
         project.setContentDescription("Project " + dir);
+        approvalLabel();
         mode.setText(agent.equals("build") ? "Build" : "Plan");
 
         JSONObject info = findModelInfo(model);
@@ -1882,6 +1896,9 @@ public final class ChatActivity extends Activity {
         page++;
         imagePaths.clear();
         id = key.isEmpty() ? UUID.randomUUID().toString() : key;
+        if(key.isEmpty())prefs.edit().putString(id+"approvals",
+                prefs.getString("defaultApprovals","CONFIG")).apply();
+        showApproval();
         dir = prefs.getString(id + "dir", folder);
         session = prefs.getString(id + "session", "");
         model = prefs.getString(id + "model", "");
@@ -3214,6 +3231,11 @@ public final class ChatActivity extends Activity {
         String prompt=task.prompt;
         LinkedHashMap<String,String> pending=task.pending;
         if (isDestroyed() || runner != task) return;
+        if("permissions".equals(kind)){
+            if(!value.isEmpty())toast(value);
+            showApproval();
+            return;
+        }
         if (kind.equals("recovered")) {
             if(!task.partial.isEmpty()) appendOrUpdate("reply",task.partial,null);
             try {
@@ -3276,6 +3298,7 @@ public final class ChatActivity extends Activity {
             labels();
         } else if (kind.equals("done")) {
             runner = null;
+            showApproval();
             interrupted=task.stopped || !value.isEmpty();
             task.failed=task.failed || failed;
             if(voice!=null)voice.finished(task,!task.failed && !interrupted && !incomplete
@@ -3674,6 +3697,118 @@ public final class ChatActivity extends Activity {
         int available=getWindow().getDecorView().getWidth();
         if(available<=0)available=getResources().getDisplayMetrics().widthPixels;
         w.setLayout(Math.min(dp(384),available-dp(24)),WindowManager.LayoutParams.WRAP_CONTENT);
+    }
+
+    private TextView approvalChip;
+    private LinearLayout approvalCard;
+
+    private Approvals approvalMode(){
+        return Approvals.read(prefs.getString(id+"approvals","CONFIG"));
+    }
+
+    private void approvalLabel(){
+        Approvals current=approvalMode();
+        int tint=current==Approvals.ALLOW?(light?0xff925100:AlpineUi.AMBER):accent;
+        approvalChip.setText(current==Approvals.CONFIG?"Approvals":current.title);
+        approvalChip.setTextColor(tint);
+        approvalChip.setContentDescription("Approvals, "+current.title);
+        approvalChip.setBackground(AlpineUi.ripple(this,AlpineUi.shape(this,
+                ChatTheme.mix(SURFACE,tint,.08f),ChatTheme.mix(SURFACE,tint,.46f),14),14));
+    }
+
+    private void approvals(){
+        if(busy())return;
+        LinearLayout list=box(true);
+        Dialog dialog=panel(false,"Approvals",list,false,true);
+        Approvals current=approvalMode();
+        for(Approvals choice:Approvals.values()){
+            boolean selected=current==choice;
+            int tint=choice==Approvals.ALLOW?(light?0xff925100:AlpineUi.AMBER):accent;
+            LinearLayout option=box(false);
+            option.setGravity(Gravity.CENTER_VERTICAL);
+            option.setPadding(dp(12),dp(11),dp(12),dp(11));
+            option.setFocusable(true);
+            option.setSelected(selected);
+            option.setBackground(AlpineUi.ripple(this,AlpineUi.shape(this,
+                selected?ChatTheme.mix(palette.row,tint,.10f):palette.row,
+                selected?tint:palette.rowBorder,14),14));
+            ImageView icon=new ImageView(this);
+            icon.setImageResource(choice==Approvals.ASK?R.drawable.approval_hand:
+                    choice==Approvals.ALLOW?R.drawable.approval_warning:R.drawable.chat_settings);
+            icon.setColorFilter(tint);
+            option.addView(icon,dp(22),dp(22));
+            LinearLayout copy=box(true);
+            copy.setPadding(dp(12),0,dp(6),0);
+            TextView title=text(choice.title,14,INK);
+            PhoneUi.bold(title);
+            copy.addView(title);
+            TextView note=text(choice.detail,12,DIM);
+            note.setPadding(0,dp(3),0,0);
+            copy.addView(note);
+            option.addView(copy,flex());
+            if(selected)option.addView(text("✓",18,tint));
+            Runnable apply=()->{
+                if(busy())return;
+                prefs.edit().putString(id+"approvals",choice.name())
+                        .putString("defaultApprovals",choice.name()).apply();
+                approvalLabel();
+                dialog.dismiss();
+            };
+            option.setOnClickListener(v->{
+                if(choice==Approvals.ALLOW && !selected){
+                    new AlertDialog.Builder(this).setTitle("Allow all tools?")
+                        .setMessage("OpenCode can run commands, change files and access the web without asking in this chat and new chats.")
+                        .setNegativeButton("Cancel",null).setPositiveButton("Allow all",(d,i)->apply.run()).show();
+                }else apply.run();
+            });
+            LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(-1,-2);
+            bounds.bottomMargin=dp(8);
+            list.addView(option,bounds);
+        }
+        list.addView(text("Applies from the next message in this chat and to new chats. Requests appear above the message box.",12,DIM));
+        dialog.show();
+    }
+
+    private void showApproval(){
+        approvalCard.removeAllViews();
+        ChatTurn task=runner;
+        if(task==null || task.permissions.isEmpty()){
+            approvalCard.setVisibility(View.GONE);
+            return;
+        }
+        JSONObject request=task.permissions.values().iterator().next();
+        boolean pending=task.replying.contains(request.optString("id"));
+        approvalCard.setVisibility(View.VISIBLE);
+        String count=task.permissions.size()>1?" ("+task.permissions.size()+" pending)":"";
+        TextView title=text("Allow "+request.optString("action","tool")+ "?" +count,14,INK);
+        PhoneUi.bold(title);
+        approvalCard.addView(title);
+        JSONArray resources=request.optJSONArray("resources");
+        StringBuilder detail=new StringBuilder();
+        if(resources!=null)for(int i=0;i<resources.length();i++){
+            if(i>0)detail.append('\n');
+            detail.append(resources.optString(i));
+        }
+        if(detail.length()==0)detail.append(request.optString("message",""));
+        ScrollView scrollDetail=new ScrollView(this);
+        TextView content=text(detail.toString(),12,DIM);
+        content.setTypeface(getResources().getFont(R.font.terminal_mono));
+        content.setTextIsSelectable(true);
+        scrollDetail.addView(content);
+        approvalCard.addView(scrollDetail,-1,dp(52));
+        LinearLayout buttons=box(false);
+        for(boolean allow:new boolean[]{false,true}){
+            String label=allow?"Allow once":"Reject";
+            TextView action=button(label,label,allow?accent:INK,()->{
+                task.respond(request,allow);
+                showApproval();
+            });
+            action.setEnabled(!pending);
+            action.setGravity(Gravity.CENTER);
+            action.setMinHeight(dp(44));
+            buttons.addView(action,flex());
+        }
+        approvalCard.addView(buttons,-1,-2);
     }
 
     private void chooseVariant() {

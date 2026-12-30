@@ -15,6 +15,8 @@ final class ChatTurn {
     final LinkedHashMap<String,String> pending;
     final long started = SystemClock.elapsedRealtime();
     private final Handler main = new Handler(Looper.getMainLooper());
+    final LinkedHashMap<String,JSONObject> permissions=new LinkedHashMap<>();
+    final Set<String> replying=new HashSet<>();
     private final ChatRunner worker = new ChatRunner();
     private final Context app;
     private final SharedPreferences prefs;
@@ -38,6 +40,7 @@ final class ChatTurn {
     }
 
     void start(String dir,String session,String agent,String model) {
+        worker.approvals=Approvals.read(prefs.getString(key+"approvals","CONFIG"));
         SessionService.turn=this;
         publish("Thinking");
         new Thread(()->{
@@ -58,6 +61,27 @@ final class ChatTurn {
         },"opencode-chat").start();
     }
 
+    void respond(JSONObject request,boolean allow){
+        String rid=request.optString("id");
+        if(stopped || permissions.get(rid)!=request || !replying.add(rid))return;
+        new Thread(()->{
+            try{
+                OpenCodeBridge.get(app).replyPermission(request.optString("sessionID"),rid,allow);
+                main.post(()->{
+                    permissions.remove(rid);
+                    replying.remove(rid);
+                    if(listener!=null)listener.receive(this,"permissions","");
+                });
+            }catch(Exception failure){
+                main.post(()->{
+                    replying.remove(rid);
+                    if(listener!=null && permissions.containsKey(rid))
+                        listener.receive(this,"permissions","Could not send approval. Try again.");
+                });
+            }
+        },"oc-approval").start();
+    }
+
     void attach(Listener next) { listener=next; }
     void detach(Listener owner) { if(listener==owner) listener=null; }
     void stop() { stopped=true; worker.stop(); }
@@ -74,6 +98,18 @@ final class ChatTurn {
     private void receive(String kind,String value) {
         if(SessionService.turn!=this) return;
         lastEvent=SystemClock.elapsedRealtime();
+        if("permission.asked".equals(kind) || "permission.replied".equals(kind)){
+            try {
+                JSONObject request=new JSONObject(value);
+                boolean ask="permission.asked".equals(kind);
+                String rid=request.getString(ask?"id":"requestID");
+                if(ask)permissions.put(rid,request);
+                else {permissions.remove(rid);replying.remove(rid);}
+                if(!permissions.isEmpty())publish("Approval needed");
+                if(listener!=null)listener.receive(this,"permissions","");
+            } catch(JSONException ignored){}
+            return;
+        }
         if("response_model".equals(kind)) { responseModel=value; return; }
         if("usage".equals(kind)) {
             try {

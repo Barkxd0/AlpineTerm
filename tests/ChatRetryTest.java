@@ -13,7 +13,7 @@ class OpenCodeBridge {
     int attempts,posts;
     void abort(String sid,String dir) {}
     void send(String sid,String dir,String agent,String model,String prompt,List<String> files,
-              BiConsumer<String,String> updates) throws IOException {
+              BiConsumer<String,String> updates, Approvals approvals) throws IOException {
         attempts++;
         if(attempts>1) assert "ses_saved".equals(sid);
         updates.accept("session","ses_saved");

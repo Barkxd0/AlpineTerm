@@ -7,6 +7,7 @@ import java.util.*;
 import java.util.function.BiConsumer;
 
 final class ChatRunner {
+    Approvals approvals;
     private volatile Process process;
     private volatile boolean stopped;
 
@@ -43,7 +44,7 @@ final class ChatRunner {
                 // The bridge only throws this specific exception before posting a prompt.
                 for(int attempt=0;!stopped;attempt++) {
                     try {
-                        bridge.send(activeSession,dir,agent,model,prompt,files,updates);
+                        bridge.send(activeSession,dir,agent,model,prompt,files,updates,approvals);
                         break;
                     } catch(OpenCodeBridge.BeforePromptDisconnect e) {
                         if(attempt>=2) throw e;

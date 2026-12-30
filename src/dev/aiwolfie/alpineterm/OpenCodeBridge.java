@@ -1044,7 +1044,7 @@ final class OpenCodeBridge {
     }
 
     void send(String sid, String dir, String agent, String model, String prompt,
-              List<String> files, BiConsumer<String, String> event) throws Exception {
+              List<String> files, BiConsumer<String, String> event, Approvals approvals) throws Exception {
         String syncModel = (model == null || model.trim().isEmpty()) ? cachedDefaultModel(app) : model;
         JailbreakManager.get(app).syncModelFromUi(syncModel);
         SessionEndpoint ep = ensureEndpoint();
@@ -1061,6 +1061,20 @@ final class OpenCodeBridge {
         }
         abortedSessions.remove(sessionId);
         event.accept("session", sessionId);
+        if(approvals!=null){
+            android.content.SharedPreferences prefs=app.getSharedPreferences("chat",Context.MODE_PRIVATE);
+            String marker="rules:"+sessionId;
+            if(approvals!=Approvals.CONFIG || prefs.getBoolean(marker,false)){
+                if(approvals!=Approvals.CONFIG)prefs.edit().putBoolean(marker,true).apply();
+                try {
+                    requestJson(ep,"PATCH","/api/session/"+sessionId,
+                        new JSONObject().put("permissions",approvals.rules(agent)));
+                }catch(Exception e){
+                    throw new IOException("Could not apply OpenCode approvals. No prompt was sent.",e);
+                }
+                if(approvals==Approvals.CONFIG)prefs.edit().remove(marker).apply();
+            }
+        }
 
         JSONObject body = new JSONObject();
         String text = (prompt == null || prompt.trim().isEmpty())
@@ -1118,6 +1132,13 @@ final class OpenCodeBridge {
                 ep = ensureEndpoint();
             }
         }
+    }
+
+    void replyPermission(String sid,String rid,boolean allow)throws Exception{
+        if(!sid.matches("[a-zA-Z0-9_-]+") || !rid.matches("per[a-zA-Z0-9_-]+"))
+            throw new IOException("Invalid permission request");
+        requestJson(ensureEndpoint(),"POST","/api/session/"+sid+"/permission/"+rid+"/reply",
+                new JSONObject().put("decision",allow?"once":"reject"));
     }
 
     private void sendOnce(SessionEndpoint ep, String targetSid, String agent, String model,
@@ -1410,6 +1431,10 @@ final class OpenCodeBridge {
                             || "session.text.delta".equals(type))) {
                         event.accept("activity", "session.text.delta".equals(type) ? "Writing" : "Thinking");
                         lastUpdate = now;
+                    }
+                    if("permission.asked".equals(type)||"permission.replied".equals(type)){
+                        event.accept(type,data.toString());
+                        continue;
                     }
                     if ("session.step.started".equals(type)) {
                         String responding=ReplyFooter.model(data);
