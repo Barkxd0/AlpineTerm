@@ -9,6 +9,11 @@ final class UpdatePolicy {
         Matcher m=CODE.matcher(notes);
         return m.find()?Long.parseLong(m.group(1)):0;
     }
+    static int percent(long received,long size){
+        if(size<=0 || received<0 || received>size || size>128L*1024*1024)
+            throw new IllegalArgumentException("Invalid download size");
+        return (int)(received*100/size);
+    }
     static boolean due(long now,long last){
         return last==0 || now<last || now-last>=43200000L;
     }

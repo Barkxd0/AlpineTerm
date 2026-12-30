@@ -15,6 +15,13 @@ public final class UpdatePolicyTest {
         assert !UpdatePolicy.valid(tag,name,url,hash,0);
         assert !UpdatePolicy.valid(tag,name,url,hash,200000000);
         assert !UpdatePolicy.valid(tag,"../"+name,url,hash,1);
+        for(long size:new long[]{1,32768,7810574,128L*1024*1024}){
+            assert UpdatePolicy.percent(0,size)==0;
+            assert UpdatePolicy.percent(size-1,size)<100;
+            assert UpdatePolicy.percent(size,size)==100;
+        }
+        assert UpdatePolicy.percent(123,1000)==12;
+        assert UpdatePolicy.percent(500,1000)==50;
         assert UpdatePolicy.due(100,0);
         assert !UpdatePolicy.due(43200000,1);
         assert UpdatePolicy.due(43200001,1);

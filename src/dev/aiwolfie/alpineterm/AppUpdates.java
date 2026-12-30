@@ -6,7 +6,7 @@ import android.content.pm.*;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
-import android.widget.Toast;
+import android.widget.*;
 import org.json.*;
 import java.io.*;
 import java.lang.ref.WeakReference;
@@ -19,6 +19,10 @@ final class AppUpdates {
     private static final Handler ui=new Handler(Looper.getMainLooper());
     private static WeakReference<Activity> screen=new WeakReference<>(null);
     private static boolean checking,manual,downloading,waiting;
+    private static WeakReference<AlertDialog> popup=new WeakReference<>(null);
+    private static WeakReference<Runnable> renderer=new WeakReference<>(null);
+    private static boolean ready,hidden;
+    private static int percent;
     private static long retryAfter;
     private static AppUpdates offered;
     private final long version,size;
@@ -41,11 +45,16 @@ final class AppUpdates {
         screen=new WeakReference<>(a);
         if(waiting){
             waiting=false;
-            if(a.getPackageManager().canRequestPackageInstalls() && offered!=null) offered.download(a);
+            if(a.getPackageManager().canRequestPackageInstalls() && offered!=null) offered.install(a);
             else toast(a,"Installation permission was not granted.");
             return;
         }
-        if(downloading){if(user)toast(a,"Downloading update…");return;}
+        if(ready && UpdateFile.apk(a).length()!=offered.size)ready=false;
+        if(downloading || ready){
+            if(user)hidden=false;
+            if(!hidden)offered.showProgress(a);
+            return;
+        }
         if(user)toast(a,"Checking for updates…");
         if(checking){manual|=user;return;}
         SharedPreferences prefs=a.getSharedPreferences("updates",0);
@@ -82,7 +91,7 @@ final class AppUpdates {
     }
     private static AppUpdates find(Context context)throws Exception{
         ByteArrayOutputStream data=new ByteArrayOutputStream();
-        fetch(API,data,2097152);
+        fetch(API,data,2097152,null);
         JSONArray releases=new JSONArray(data.toString("UTF-8"));
         long best=context.getPackageManager().getPackageInfo(context.getPackageName(),0).getLongVersionCode();
         boolean known=false;
@@ -106,7 +115,9 @@ final class AppUpdates {
         if(!known)throw new IOException("No release metadata");
         return result;
     }
-    private static void fetch(String url,OutputStream dest,long limit)throws Exception{
+    private static void fetch(String url,OutputStream dest,long limit,java.util.function.IntConsumer progress)throws Exception{
+        long total=limit;
+        int last=0;
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
         c.setConnectTimeout(10000);
         c.setReadTimeout(20000);
@@ -121,6 +132,10 @@ final class AppUpdates {
                 while((n=in.read(bytes))!=-1){
                     if((limit-=n)<0)throw new IOException("Oversized response");
                     dest.write(bytes,0,n);
+                    if(progress!=null){
+                        int value=UpdatePolicy.percent(total-limit,total);
+                        if(value!=last){last=value;progress.accept(value);}
+                    }
                 }
             }
         }finally{c.disconnect();}
@@ -128,29 +143,90 @@ final class AppUpdates {
     private void prompt(Activity a){
         new AlertDialog.Builder(a).setTitle("Update available")
             .setMessage("Download Alpine Terminal "+tag+" ("+String.format(Locale.ROOT,"%.1f MB",size/1048576.0)+")? Save your work first. Android will ask you to confirm installation.")
-            .setNegativeButton("Later",null).setPositiveButton("Update",(d,i)->{
-                if(a.getPackageManager().canRequestPackageInstalls()){download(a);return;}
-                try{
-                    waiting=true;
-                    a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:"+a.getPackageName())));
-                }catch(ActivityNotFoundException | SecurityException e){
-                    waiting=false;
-                    toast(a,"Android could not open installation settings.");
-                }
-            }).show();
+            .setNegativeButton("Later",null)
+            .setPositiveButton("Download",(d,i)->download(a)).show();
+    }
+    private void install(Activity a){
+        if(!ready || UpdateFile.apk(a).length()!=size){
+            ready=false;
+            toast(a,"Update file unavailable. Check for updates again.");
+            return;
+        }
+        try{
+            if(!a.getPackageManager().canRequestPackageInstalls()){
+                waiting=true;
+                a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:"+a.getPackageName())));
+                return;
+            }
+            a.startActivity(new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(UpdateFile.URI,UpdateFile.MIME)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            hidden=true;
+            AlertDialog d=popup.get();
+            if(d!=null)d.dismiss();
+        }catch(ActivityNotFoundException | SecurityException e){
+            waiting=false;
+            toast(a,"Android could not open the package installer.");
+        }
+    }
+    private void showProgress(Activity a){
+        AlertDialog old=popup.get();
+        if(old!=null && old.isShowing()){
+            if(old.getOwnerActivity()==a)return;
+            old.dismiss();
+        }
+        LinearLayout body=new LinearLayout(a);
+        body.setOrientation(LinearLayout.VERTICAL);
+        int pad=AlpineUi.dp(a,22);
+        body.setPadding(pad,pad/2,pad,pad/2);
+        TextView status=AlpineUi.label(a,"",14,AlpineUi.INK);
+        ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(AlpineUi.ICE));
+        body.addView(status,-1,-2);
+        body.addView(bar,-1,AlpineUi.dp(a,24));
+        AlertDialog d=new AlertDialog.Builder(a).setTitle("Alpine Terminal "+tag)
+            .setView(body).setPositiveButton("Install",null)
+            .setNegativeButton("Hide",(dialog,i)->hidden=true).create();
+        d.setOwnerActivity(a);
+        d.setOnCancelListener(dialog->hidden=true);
+        d.show();
+        popup=new WeakReference<>(d);
+        Runnable render=()->{
+            bar.setProgress(percent);
+            status.setText(ready?"100% · Verified and ready to install":
+                percent==100?"100% · Verifying update…":"Downloading · "+percent+"%");
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(ready);
+            d.getButton(AlertDialog.BUTTON_NEGATIVE).setText(ready?"Later":"Hide");
+        };
+        d.setOnDismissListener(dialog->{
+            if(renderer.get()==render)renderer.clear();
+        });
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->install(a));
+        renderer=new WeakReference<>(render);
+        render.run();
+    }
+    private static void updateProgress(int value){
+        percent=value;
+        AlertDialog d=popup.get();
+        Runnable render=renderer.get();
+        if(d!=null && d.isShowing() && render!=null)render.run();
     }
     private void download(Activity a){
-        if(downloading)return;
+        if(downloading || ready)return;
+        offered=this;
         downloading=true;
-        toast(a,"Downloading and verifying update…");
+        percent=0;
+        hidden=false;
+        showProgress(a);
         Context context=a.getApplicationContext();
         new Thread(()->{
             File temp=new File(context.getCacheDir(),"update-part.apk");
             try{
                 MessageDigest sha=MessageDigest.getInstance("SHA-256");
                 try(OutputStream out=new java.security.DigestOutputStream(new FileOutputStream(temp),sha)){
-                    fetch(url,out,size);
+                    fetch(url,out,size,value->ui.post(()->updateProgress(value)));
                 }
                 String hash=String.format(Locale.ROOT,"sha256:%064x",new java.math.BigInteger(1,sha.digest()));
                 if(temp.length()!=size || !hash.equals(digest))throw new IOException();
@@ -165,25 +241,21 @@ final class AppUpdates {
                 if(!temp.renameTo(UpdateFile.apk(context)))throw new IOException();
                 ui.post(()->{
                     downloading=false;
+                    ready=true;
+                    updateProgress(100);
                     Activity current=screen.get();
-                    if(!active(current)){
-                        context.getSharedPreferences("updates",0).edit().remove("checked").apply();
-                        return;
-                    }
-                    try{
-                        current.startActivity(new Intent(Intent.ACTION_VIEW)
-                            .setDataAndType(UpdateFile.URI,UpdateFile.MIME)
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-                    }catch(ActivityNotFoundException | SecurityException e){
-                        toast(current,"Android could not open the package installer.");
-                    }
+                    hidden=false;
+                    if(active(current))showProgress(current);
                 });
             }catch(Exception e){
                 temp.delete();
                 ui.post(()->{
                     downloading=false;
                     Activity current=screen.get();
-                    if(active(current))toast(current,"Update download or verification failed. Try again later.");
+                    AlertDialog d=popup.get();
+                    if(d!=null)d.dismiss();
+                    if(current!=null && !current.isDestroyed())
+                        toast(current,"Update download or verification failed. Try again later.");
                 });
             }
         },"release-download").start();
