@@ -67,7 +67,7 @@ final class AlpineMcpServer {
     static final String KEY_MCP_ENABLED = "mcp_enabled";
     static final String KEY_ANALYZER_ENABLED = "mcp_analyzer_enabled";
     static final int TOOL_COUNT = 29;
-    static final int ANALYZER_TOOL_COUNT = 3;
+    static final int ANALYZER_TOOL_COUNT = 5;
     private final Workspace workspace = new Workspace();
     private static final String KEY_DISABLED_SERVERS = "mcp_disabled_servers";
     static final int PORT_START = 18121;
@@ -160,7 +160,7 @@ final class AlpineMcpServer {
 
     String analyzerStatusSummary() {
         if (!analyzerEnabled()) return "Analyzer: off";
-        if (isRunning()) return "Analyzer: http://127.0.0.1:" + port + "/analyzer · " + ANALYZER_TOOL_COUNT + " tools (Dump + Binary + VScreen Debug)";
+        if (isRunning()) return "Analyzer: http://127.0.0.1:" + port + "/analyzer · " + ANALYZER_TOOL_COUNT + " tools (Dump + Binary + DEX + Anti-Cheat + Debug)";
         return "Analyzer: enabled (" + ANALYZER_TOOL_COUNT + " tools · starts on Apply patch / launch)";
     }
 
@@ -746,7 +746,7 @@ final class AlpineMcpServer {
                     info.put("version", Recovery.installedVersion(app));
                     result.put("serverInfo", info);
                     result.put("instructions", analyzerMode
-                            ? "Built-in standalone Analyzer MCP: use analyzer_dump for dump.cs/SDK headers, analyzer_binary for ELF .so/APK/string inspection, and analyzer_debug_app to launch/debug installed or target APKs in Android's Virtual Screen and collect runtime logcat."
+                            ? "Built-in standalone Analyzer MCP: use analyzer_dump (summary/search/class_view/xrefs/offsets) for dump.cs/SDK headers, analyzer_binary (elf_info/strings_search/apk_inspect) for ELF .so/APK analysis, analyzer_dex (dex_info/dex_search/dex_strings/scan_packed) for Dalvik DEX & packed/encrypted payload detection, analyzer_anticheat (scan) for anti-debug/hook/root/integrity/anti-cheat auditing, and analyzer_debug_app (launch/status/logcat/proc_info/maps_check/dumpsys/move_app/stop) for Virtual Screen runtime debugging."
                             : "Alpine Linux runs inside an unprivileged PRoot sandbox: paths like /root, /etc, and "
                             + "/data/local/tmp in built-in bash or alpine_shell are INSIDE Alpine's rootfs, NOT the real Android host. "
                             + "User-accessible build/export outputs go in /mnt/output (mapped to /storage/emulated/0/AlpineTerm/Output when permitted). "
@@ -781,13 +781,13 @@ final class AlpineMcpServer {
 
         JSONObject dumpProps = new JSONObject();
         dumpProps.put("action", propEnum("Operation on offline dump.cs, SDK header, or symbol map",
-                new String[]{"summary", "search", "class_view"}));
+                new String[]{"summary", "search", "class_view", "xrefs", "offsets"}));
         dumpProps.put("path", prop("string", "File path inside /root, /shared, /mnt/android-projects, /mnt/output, or /tmp"));
-        dumpProps.put("query", prop("string", "Text, offset, symbol, or re:<regex> pattern (for search)"));
+        dumpProps.put("query", prop("string", "Text, offset, symbol, or re:<regex> pattern (for search/xrefs/offsets)"));
         dumpProps.put("class_name", prop("string", "Class or struct name (for class_view)"));
-        dumpProps.put("max_matches", prop("integer", "Match or line limit (default 60 / 200)"));
+        dumpProps.put("max_matches", prop("integer", "Match or line limit (default 60 / 80 / 200)"));
         tools.put(tool("analyzer_dump",
-                "Summarize or search offline Unity dump.cs, SDK headers, and symbol maps, or extract full class/struct declarations.",
+                "Summarize, search, extract class/struct declarations, find symbol xrefs, or list RVA/field offsets in offline Unity dump.cs, SDK headers, and symbol maps.",
                 schema(dumpProps, new String[]{"action", "path"})));
 
         JSONObject binProps = new JSONObject();
@@ -800,21 +800,42 @@ final class AlpineMcpServer {
         binProps.put("max_matches", prop("integer", "Result limit for strings_search (default 80)"));
         binProps.put("include_all_components", prop("boolean", "Include non-exported APK components when action=apk_inspect"));
         tools.put(tool("analyzer_binary",
-                "Inspect ELF32/64 .so headers, DT_NEEDED dependencies, .dynsym exports, printable strings, or APK manifest/framework metadata.",
+                "Inspect ELF32/64 .so headers (hardening, .init_array, JNI exports, imports, exports), printable strings, or APK manifest/framework metadata.",
                 schema(binProps, new String[]{"action", "path"})));
 
+        JSONObject dexProps = new JSONObject();
+        dexProps.put("action", propEnum("DEX inspection or packed/encrypted DEX detection",
+                new String[]{"dex_info", "dex_search", "dex_strings", "scan_packed"}));
+        dexProps.put("path", prop("string", "Path to .dex, .apk, .zip, or native .so/.bin file inside Alpine or shared storage"));
+        dexProps.put("zip_entry", prop("string", "Optional APK/ZIP entry (e.g. classes.dex or lib/arm64-v8a/libfoo.so)"));
+        dexProps.put("query", prop("string", "Optional class, method, or string filter"));
+        dexProps.put("max_matches", prop("integer", "Maximum matches to return (default 80)"));
+        tools.put(tool("analyzer_dex",
+                "Parse Android DEX headers, packages, classes, methods, and MUTF-8 strings, or scan APKs/binaries for embedded, XOR-masked, zlib-packed DEX payloads and high-entropy blobs.",
+                schema(dexProps, new String[]{"action", "path"})));
+
+        JSONObject acProps = new JSONObject();
+        acProps.put("action", propEnum("Anti-cheat/anti-tamper scan operation",
+                new String[]{"scan"}));
+        acProps.put("path", prop("string", "Path to .apk, .dex, .so, or dump.cs inside Alpine or shared storage"));
+        acProps.put("zip_entry", prop("string", "Optional specific APK/ZIP entry to audit"));
+        acProps.put("max_matches", prop("integer", "Maximum indicators to return (default 100)"));
+        tools.put(tool("analyzer_anticheat",
+                "Audit APKs, DEX files, ELF libraries, or dump.cs for anti-debug (ptrace/TracerPid), hook detection (Frida/Xposed/Dobby), root/Magisk checks, integrity/SSL pinning, and anti-cheat/packer engines.",
+                schema(acProps, new String[]{"path"})));
+
         JSONObject dbgProps = new JSONObject();
-        dbgProps.put("action", propEnum("Runtime debug action for running APKs inside the Virtual Screen",
-                new String[]{"launch", "status", "logcat", "move_app", "stop"}));
+        dbgProps.put("action", propEnum("Runtime debug action for running APKs inside the Virtual Screen or Android host",
+                new String[]{"launch", "status", "logcat", "proc_info", "maps_check", "dumpsys", "move_app", "stop"}));
         dbgProps.put("package_name", prop("string", "Target Android package name or app label (resolved via PackageManager)"));
         dbgProps.put("apk_path", prop("string", "Optional guest path to an .apk file to resolve its package name and metadata"));
         dbgProps.put("size", propEnum("Virtual screen preset when launching", new String[]{"light", "balanced", "sharp"}));
         dbgProps.put("to", propEnum("Target display for move_app", new String[]{"virtual", "main"}));
         dbgProps.put("include_screenshot", prop("boolean", "Attach a Virtual Screen screenshot when action=launch (default false)"));
-        dbgProps.put("log_lines", prop("integer", "Number of recent logcat lines when action=logcat (default 80, max 200)"));
-        dbgProps.put("filter", prop("string", "Optional case-insensitive filter when action=logcat"));
+        dbgProps.put("log_lines", prop("integer", "Number of recent logcat lines or maps lines (default 80, max 200)"));
+        dbgProps.put("filter", prop("string", "Optional case-insensitive filter for logcat or maps_check"));
         tools.put(tool("analyzer_debug_app",
-                "Debug a running APK in Android's Virtual Screen: launches/attaches the app on the virtual display, returns APK/nativeLib paths & display state, captures optional screenshots, and pulls filtered logcat output.",
+                "High-level Android APK debugger: launches/attaches apps on Virtual Screen, collects logcat, inspects live PID/TracerPid/threads (proc_info), mapped libraries & memory regions (maps_check), and dumpsys activity/package state.",
                 schema(dbgProps, new String[]{"action"})));
 
         return tools;
@@ -1065,6 +1086,8 @@ final class AlpineMcpServer {
                     if ("summary".equals(action)) return toolText(DumpAnalyzer.dumpSummary(target), false);
                     if ("search".equals(action)) return toolText(DumpAnalyzer.dumpSearch(target, args.optString("query", ""), max), false);
                     if ("class_view".equals(action)) return toolText(DumpAnalyzer.classView(target, args.optString("class_name", args.optString("query", "")), max), false);
+                    if ("xrefs".equals(action)) return toolText(DumpAnalyzer.dumpXrefs(target, args.optString("query", args.optString("class_name", "")), max), false);
+                    if ("offsets".equals(action)) return toolText(DumpAnalyzer.dumpOffsets(target, args.optString("query", args.optString("class_name", "")), max), false);
                     throw new IllegalArgumentException("Unsupported analyzer_dump action: " + action);
                 }
                 case "analyzer_binary": {
@@ -1079,6 +1102,25 @@ final class AlpineMcpServer {
                     if ("elf_info".equals(action)) return toolText(DumpAnalyzer.elfInfo(target, zipEntry, query), false);
                     if ("strings_search".equals(action)) return toolText(DumpAnalyzer.stringsSearch(target, zipEntry, query, args.optInt("min_len", 5), args.optInt("max_matches", 0)), false);
                     throw new IllegalArgumentException("Unsupported analyzer_binary action: " + action);
+                }
+                case "analyzer_dex": {
+                    if (app == null) throw new IllegalStateException("Android Context is required");
+                    String action = args.optString("action", "dex_info").trim().toLowerCase(Locale.ROOT);
+                    String path = args.optString("path", "").trim();
+                    if (path.isEmpty()) throw new IllegalArgumentException("Missing path");
+                    File target = resolveGuestPath(path, false);
+                    String zipEntry = args.optString("zip_entry", "");
+                    String query = args.optString("query", "");
+                    int max = args.optInt("max_matches", 0);
+                    if ("scan_packed".equals(action)) return toolText(DumpAnalyzer.scanPacked(target, zipEntry, max), false);
+                    return toolText(DumpAnalyzer.dexInspect(target, zipEntry, action, query, max), false);
+                }
+                case "analyzer_anticheat": {
+                    if (app == null) throw new IllegalStateException("Android Context is required");
+                    String path = args.optString("path", "").trim();
+                    if (path.isEmpty()) throw new IllegalArgumentException("Missing path");
+                    File target = resolveGuestPath(path, false);
+                    return toolText(DumpAnalyzer.anticheatScan(target, args.optString("zip_entry", ""), args.optInt("max_matches", 0)), false);
                 }
                 case "analyzer_debug_app":
                     return runAnalyzerDebugApp(args);
@@ -2161,6 +2203,39 @@ final class AlpineMcpServer {
                     : ("pid=$(pidof '" + escaped + "' 2>/dev/null | head -n1); "
                             + "if [ -n \"$pid\" ]; then logcat -d --pid=\"$pid\" -t " + lines
                             + "; else logcat -d -t 400 | grep -Fi -- '" + escaped + "' | tail -n " + lines + "; fi");
+            return toolText(runHostShellCommand(cmd, 15), false);
+        }
+        if ("proc_info".equals(action)) {
+            if (pkgQuery.isEmpty()) throw new IllegalArgumentException("Missing package_name or apk_path");
+            String resolvedPkg = resolveLaunchTarget(pkgQuery).pkg;
+            String escaped = resolvedPkg.replace("'", "'\"'\"'");
+            JSONObject info = installedAppSummary(resolvedPkg);
+            String cmd = "pid=$(pidof '" + escaped + "' 2>/dev/null | head -n1); echo \"PID=${pid:-stopped}\"; "
+                    + "if [ -n \"$pid\" ]; then grep -E '^(Name|State|Pid|TracerPid|Uid|Threads):' /proc/$pid/status 2>/dev/null; "
+                    + "ls -l /proc/$pid/exe 2>/dev/null; fi; pm path '" + escaped + "' 2>/dev/null";
+            info.put("runtime", runHostShellCommand(cmd, 15));
+            return toolText(info.toString(2), false);
+        }
+        if ("maps_check".equals(action)) {
+            if (pkgQuery.isEmpty()) throw new IllegalArgumentException("Missing package_name or apk_path");
+            String resolvedPkg = resolveLaunchTarget(pkgQuery).pkg;
+            String escaped = resolvedPkg.replace("'", "'\"'\"'");
+            int lines = Math.max(10, Math.min(200, args.optInt("log_lines", 80)));
+            String filter = args.optString("filter", "").trim().replace("'", "'\"'\"'");
+            String grepPart = filter.isEmpty() ? "grep -E '(\\.so|rwx|anon|dex|apk)'" : ("grep -Fi -- '" + filter + "'");
+            String cmd = "pid=$(pidof '" + escaped + "' 2>/dev/null | head -n1); "
+                    + "if [ -z \"$pid\" ]; then echo 'Process not running'; exit 0; fi; "
+                    + "echo \"PID=$pid\"; cat /proc/$pid/maps 2>/dev/null | " + grepPart + " | head -n " + lines;
+            return toolText(runHostShellCommand(cmd, 15), false);
+        }
+        if ("dumpsys".equals(action)) {
+            String cmd;
+            if (!pkgQuery.isEmpty()) {
+                String escaped = resolveLaunchTarget(pkgQuery).pkg.replace("'", "'\"'\"'");
+                cmd = "dumpsys package '" + escaped + "' | head -n 120";
+            } else {
+                cmd = "dumpsys activity top | head -n 120";
+            }
             return toolText(runHostShellCommand(cmd, 15), false);
         }
         if (!"launch".equals(action)) {

@@ -233,7 +233,31 @@ final class McpRepoManager {
             new CatalogItem("gitmcp", "GitMCP Live Docs",
                     "Turn any GitHub repo or docs URL into live context (ImGui, Compose, etc.).",
                     "remote", "https://gitmcp.io/docs", "Remote · Zero setup",
-                    "GM", 0xff1a2b3c, 0xff38bdf8, "")
+                    "GM", 0xff1a2b3c, 0xff38bdf8, ""),
+            new CatalogItem("jadx-mcp", "JADX Decompiler",
+                    "Decompile APKs, inspect Java/Smali classes, methods, manifests, and cross-references.",
+                    "local", "uvx jadx-mcp-server", "Local · Python (uvx)",
+                    "JX", 0xff162940, 0xff65caff, ""),
+            new CatalogItem("apktool-mcp", "Apktool APK",
+                    "Decode Android APKs, inspect resources, AndroidManifest.xml, and Smali trees.",
+                    "local", "uvx apktool-mcp-server", "Local · Python (uvx)",
+                    "AT", 0xff162d26, 0xff34d399, ""),
+            new CatalogItem("ghidra-mcp", "Ghidra RE",
+                    "Decompile native ARM64/ARM/x86 .so binaries, inspect symbols, xrefs, and rename functions.",
+                    "local", "uvx GhidraMCP", "Local · Python (uvx)",
+                    "GH", 0xff2d1f1c, 0xfffb7185, ""),
+            new CatalogItem("r2mcp", "Radare2 RE",
+                    "Disassemble, analyze functions, inspect ELF headers, and query xrefs with radare2.",
+                    "local", "npx -y r2mcp", "Local · Node.js (npx)",
+                    "R2", 0xff22253f, 0xffa78bfa, ""),
+            new CatalogItem("gdb-mcp", "GDB Debugger",
+                    "Multi-session GDB/MI debugging: breakpoints, registers, stack frames, and core dumps.",
+                    "local", "uvx beacox-gdb-mcp", "Local · Python (uvx)",
+                    "GD", 0xff2d2518, 0xfffbbf24, ""),
+            new CatalogItem("mitmproxy-mcp", "mitmproxy HTTP",
+                    "Inspect, filter, and replay HTTP/HTTPS mobile traffic flows cleanly inside MCP.",
+                    "local", "uvx mitmproxy-mcp", "Local · Python (uvx)",
+                    "MP", 0xff1c2940, 0xff60a5fa, "")
     };
 
     private McpRepoManager() {}

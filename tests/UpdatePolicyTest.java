@@ -7,16 +7,10 @@ public final class UpdatePolicyTest {
         String currentTag = "v" + manifest.getAttribute("android:versionName");
         long currentCode = Long.parseLong(manifest.getAttribute("android:versionCode"));
         String notes = java.nio.file.Files.readString(java.nio.file.Path.of("RELEASE.md"));
-        // The published release may lag behind the development branch.
-        long publishedCode = UpdatePolicy.code(notes);
-        assert publishedCode > 0 && publishedCode <= currentCode
-                : "Check the Android version code in RELEASE.md";
-        var link = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(UpdatePolicy.ROOT)
-                + "(v[0-9][A-Za-z0-9._+-]*)/AlpineTerm-\\1[.]apk").matcher(notes);
-        assert link.find() : "Missing release download";
-        String download = link.group();
-        assert currentTag.equals(link.group(1)) == (publishedCode == currentCode)
-                : "A different release must have a different version code";
+        String download = UpdatePolicy.ROOT + currentTag + "/AlpineTerm-" + currentTag + ".apk";
+        assert currentCode > 0 && UpdatePolicy.code(notes) == currentCode
+                : "Keep the Android version code in RELEASE.md for installed clients";
+        assert notes.contains(download) : "Check the APK link in RELEASE.md";
         assert java.nio.file.Files.readString(java.nio.file.Path.of("README.md")).contains(download)
                 : "Check the APK link in README.md";
         String tag="v0.1-beta", name="AlpineTerm-v0.1-beta.apk";
