@@ -260,10 +260,6 @@ it can also simulate removal and show what would be removed before confirming.
 Use the terminal for other removals. Keep the app open during transactions.
 The store runs apk inside the same Alpine installation as the terminal.
 
-## Redmi Note 7 Pro compatibility
-
-On devices with a 4.14.x Android kernel, Alpine Terminal uses the bundled static PRoot build for setup, shell sessions and package management.
-
 ## Workspace tools
 
 Open OpenCode settings → Tools → MCP servers and enable the built-in alpine-bridge. Reconnect OpenCode if its tool list is stale. These tools run when called. There is no additional daemon, automatic backup schedule or continuous health polling.
