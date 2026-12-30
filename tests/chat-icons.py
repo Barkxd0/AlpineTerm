@@ -30,3 +30,20 @@ assert 'FrameLayout.LayoutParams(dp(48),dp(48),Gravity.BOTTOM|Gravity.END)' in s
 assert 'jump.setPadding(dp(12),dp(12),dp(12),dp(12))' in src
 assert 'jump.setContentDescription("Jump to latest message")' in src
 print('Jump arrow vector, touch target, padding and accessibility label checked')
+
+# Both phone and tablet layouts share the same two pinned, centered actions.
+toolbar=src[src.index('LinearLayout toolbar=box(false);'):src.index('dock.addView(toolbar,-1,-2);')]
+assert 'toolbar.setGravity(Gravity.CENTER_VERTICAL)' in toolbar
+assert 'toolbar.setBaselineAligned(false)' in toolbar
+assert 'toolbar.addView(tools,flex())' in toolbar
+assert 'if(tablet)' not in toolbar and 'if(!tablet)' not in toolbar
+for icon, label, method in [('terminal_status','Terminal','terminal'),('chat_settings','Settings','settings')]:
+    assert f'toolbar.addView(iconBox(R.drawable.{icon},INK,"{label}",40,20,0,0,this::{method}),dp(40),dp(40))' in toolbar
+assert 'new FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER)' in src
+print('Terminal and Settings share centered icon bounds and pinned toolbar placement')
+
+assert src.index('dock.addView(toolbar,-1,-2);') < src.index('dock.addView(composer,-1,-2);')
+assert 'composer.addView(toolbar' not in src
+for button in ('mode','promptBtn','thinkBtn'):
+    assert 'options.addView('+button in src
+print('Chat controls are above the composer on both screen sizes')

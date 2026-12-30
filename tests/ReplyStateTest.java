@@ -2,6 +2,18 @@ package dev.aiwolfie.alpineterm;
 
 public final class ReplyStateTest {
     public static void main(String[] args) {
+        assert ReplyState.openFence("~~~~java\nclass A {}\n~~~");
+        assert !ReplyState.openFence("~~~~java\nclass A {}\n~~~~");
+        assert ReplyState.openFence("````md\n```java\n```");
+        assert !ReplyState.openFence("````md\n```java\n```\n````");
+        assert ReplyState.openFence("```java\n~~~");
+        assert !ReplyState.openFence("```inline```");
+        for(int mask=0;mask<8;mask++)
+            assert ReplyState.restorePrompt((mask&1)!=0,(mask&2)!=0,(mask&4)!=0)==(mask==0);
+        assert ReplyState.continuation(true,true).contains("project state");
+        assert ReplyState.continuation(false,true).contains("completed actions");
+        assert ReplyState.continuation(true,false).contains("block in full");
+        assert !ReplyState.continuation(false,false).contains("code");
         String partial = "Example\n```python\ndef main";
         String complete = partial + "():\n    pass\n```";
         assert ReplyState.openFence(partial);

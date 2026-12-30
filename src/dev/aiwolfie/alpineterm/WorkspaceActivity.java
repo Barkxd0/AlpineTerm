@@ -75,7 +75,7 @@ public final class WorkspaceActivity extends Activity {
         dir=getIntent().getStringExtra("dir");key=getIntent().getStringExtra("key");model=getIntent().getStringExtra("model");
         brain=ProjectBrain.get(this);prefs=brain.prefs();
         SharedPreferences chat=getSharedPreferences("chat",0);
-        color=new ChatTheme.Colors(ChatTheme.read(chat.getString("scene","FROST")),
+        color=new ChatTheme.Colors(ChatTheme.read(chat.getString("scene","RIDGE")),
             ChatTheme.isLight(chat.getInt("sceneMode",1),(getResources().getConfiguration().uiMode&48)==32));
         tab=b==null?getIntent().getIntExtra("tab",0):b.getInt("tab");
         render();

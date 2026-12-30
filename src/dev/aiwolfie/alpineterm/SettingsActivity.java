@@ -374,7 +374,10 @@ public final class SettingsActivity extends Activity {
     }
 
     private String installedVersion() {
-        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        try {
+            android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(), 0);
+            return info.versionName + " · build " + info.getLongVersionCode();
+        }
         catch (android.content.pm.PackageManager.NameNotFoundException missing) { return "unknown"; }
     }
 

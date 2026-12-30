@@ -22,6 +22,7 @@ final class ChatTurn {
     String partial = "", phase = "Thinking";
     volatile boolean stopped;
     boolean failed;
+    String responseModel="";
     private long checkpoint;
     long inputTokens=-1,outputTokens=-1;
     int completedEstimate;
@@ -73,6 +74,7 @@ final class ChatTurn {
     private void receive(String kind,String value) {
         if(SessionService.turn!=this) return;
         lastEvent=SystemClock.elapsedRealtime();
+        if("response_model".equals(kind)) { responseModel=value; return; }
         if("usage".equals(kind)) {
             try {
                 JSONObject u=new JSONObject(value);
@@ -144,6 +146,10 @@ final class ChatTurn {
             JSONArray previous="tool_card".equals(kind)?ChatStore.toolRow(rows,value):null;
             if(previous!=null) previous.put(1,value);
             else if(!"done".equals(kind)) rows.put(new JSONArray().put(kind).put(value));
+            if("done".equals(kind)) {
+                if(stopped || !value.isEmpty()) rows.put(new JSONArray().put("tool").put("Stopped"));
+                else if(!failed) ReplyFooter.finish(rows,responseModel);
+            }
             ChatStore.write(edit,key,rows);
             edit.putLong(key+"time",System.currentTimeMillis()).apply();
         } catch(JSONException invalid) { failed=true; }

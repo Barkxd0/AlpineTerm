@@ -96,7 +96,6 @@ final class OpenCodeBridge {
         void onMissingBinary();
         void onProgress(String status);
         void onConnected(SessionEndpoint endpoint);
-        void onCatalog(String version, JSONObject catalog);
         void onError(String message);
     }
 
@@ -283,26 +282,7 @@ final class OpenCodeBridge {
                     cb.onMissingBinary();
                     return;
                 }
-                OpenCodeBridge bridge=get(app);
                 cb.onConnected(ep);
-                catalogWorker.execute(()->{
-                    String version=ep.version;
-                    JSONObject catalog = new JSONObject();
-                    for (int attempt = 0; attempt < 3; attempt++) {
-                        try {
-                            catalog = bridge.fetchCatalog(ep);
-                            JSONArray models = catalog.optJSONArray("models");
-                            if (models != null && models.length() > 0) break;
-                        } catch (Exception e) {
-                            Log.w(TAG, "fetchCatalog attempt " + attempt, e);
-                        }
-                        if (attempt==2) break;
-                        try { Thread.sleep(350); } catch (InterruptedException ignored) { break; }
-                    }
-
-                    // Session listings are fetched on demand when the drawer opens.
-                    cb.onCatalog(version, catalog);
-                });
             } catch (Exception e) {
                 Throwable cause=e.getCause()==null?e:e.getCause();
                 Log.w(TAG, "prepareUiAsync", cause);
@@ -524,6 +504,18 @@ final class OpenCodeBridge {
         return fetchCatalog(ep);
     }
 
+    void discoverModels(SessionEndpoint endpoint, java.util.function.Consumer<JSONObject> callback) {
+        catalogWorker.execute(() -> {
+            JSONObject result=null;
+            try {
+                result=endpoint==null ? catalog() : fetchCatalog(endpoint);
+            } catch(Exception e) {
+                Log.w(TAG,"Model discovery failed",e);
+            }
+            callback.accept(result);
+        });
+    }
+
     private String defaultModel(SessionEndpoint ep) {
         try {
             JSONObject response=requestJson(ep,"GET","/api/model/default",null);
@@ -558,7 +550,7 @@ final class OpenCodeBridge {
                 item.put("id", id);
                 item.put("providerID", providerId);
                 item.put("fullId", providerId + "/" + id);
-                item.put("name", m.optString("name", id));
+                item.put("name", ModelDiscovery.label(m.optString("name", ""),id));
                 if (m.has("limit")) item.put("limit",m.opt("limit"));
                 if (m.has("contextWindow")) item.put("contextWindow",m.opt("contextWindow"));
                 if (m.has("context")) item.put("context",m.opt("context"));
@@ -838,11 +830,14 @@ final class OpenCodeBridge {
     private JSONArray decodeHistory(JSONArray items) throws Exception {
         JSONArray out=new JSONArray();
         if (items == null) return out;
+        String responseModel="";
         for (int i = 0; i < items.length(); i++) {
             JSONObject m = items.optJSONObject(i);
             if (m == null) continue;
             String type = m.optString("type", "");
             if ("user".equals(type)) {
+                ReplyFooter.finish(out,responseModel);
+                responseModel="";
                 String text = m.optString("text", "");
                 int marker=text.lastIndexOf("\n\n[Alpine project context]\n");
                 if(marker>=0) text=text.substring(0,marker);
@@ -871,6 +866,7 @@ final class OpenCodeBridge {
             } else if ("assistant".equals(type)) {
                 JSONArray content = m.optJSONArray("content");
                 if (content == null) continue;
+                int before=out.length();
                 StringBuilder txt = new StringBuilder();
                 for (int c = 0; c < content.length(); c++) {
                     JSONObject part = content.optJSONObject(c);
@@ -911,12 +907,19 @@ final class OpenCodeBridge {
                 if (txt.length() > 0) {
                     out.put(new JSONArray().put("reply").put(txt.toString()));
                 }
+                for(int r=before;r<out.length();r++) {
+                    if("reply".equals(out.optJSONArray(r).optString(0))) responseModel=ReplyFooter.model(m);
+                }
+                if(m.optJSONObject("error")!=null) responseModel="";
             } else if ("idle".equals(type) && "failed".equals(m.optString("outcome", ""))) {
+                responseModel="";
                 JSONObject err = m.optJSONObject("error");
                 String msg = err == null ? "" : err.optString("message", "");
                 if (!msg.isEmpty()) out.put(new JSONArray().put("error").put(msg));
             }
         }
+        ReplyFooter.repair(out);
+        ReplyFooter.finish(out,responseModel);
         return out;
     }
 
@@ -1389,8 +1392,11 @@ final class OpenCodeBridge {
                         event.accept("activity", "session.text.delta".equals(type) ? "Writing" : "Thinking");
                         lastUpdate = now;
                     }
-                    if ("session.reasoning.delta".equals(type)) {
-                        sawAnswer |= flushPendingText(textBuffers,lastFlushedByMsg,event);
+                    if ("session.step.started".equals(type)) {
+                        String responding=ReplyFooter.model(data);
+                        if(!responding.isEmpty()) event.accept("response_model",responding);
+                    } else if ("session.reasoning.delta".equals(type)) {
+                        // Reasoning may interleave with deltas of the same unfinished text part.
                         String key = data.optString("assistantMessageID", "") + ":r:" + data.optInt("ordinal", 0);
                         String delta = data.optString("delta", "");
                         reasoningStarts.putIfAbsent(key, System.currentTimeMillis());
@@ -1405,7 +1411,6 @@ final class OpenCodeBridge {
                                 ? rb.toString() : data.optString("text", "");
                         rText = rText.trim();
                         if (!rText.isEmpty()) {
-                            sawAnswer |= flushPendingText(textBuffers,lastFlushedByMsg,event);
                             JSONObject rJson = new JSONObject();
                             rJson.put("id", key);
                             rJson.put("text", rText);
@@ -1422,7 +1427,7 @@ final class OpenCodeBridge {
                         if (!delta.isEmpty()) {
                             StringBuilder buffer=textBuffers.computeIfAbsent(msgId,k->new StringBuilder());
                             buffer.append(delta);
-                            if (now-lastPaint>=ChatHealth.paintDelay(SessionService.chatVisible,buffer.length())) {
+                            if (buffer.length()>3 && now-lastPaint>=ChatHealth.paintDelay(SessionService.chatVisible,buffer.length())) {
                                 event.accept("stream", buffer.toString());
                                 lastPaint=now;
                             }

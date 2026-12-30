@@ -72,13 +72,39 @@ public final class ChatActivity extends Activity {
     private final ChatTurn.Listener events=this::receiveTurn;
     private boolean booting;
     private int bootGeneration;
-    private boolean modelsLoading;
+    private boolean modelsLoading, modelRetryPending, openPickerWhenReady;
+    private int modelRetries;
+    private OpenCodeBridge.SessionEndpoint modelEndpoint;
+    private final Runnable retryModels=this::requestModels;
     private int attempts;
     private final Runnable retryBoot=()->{ if(this.visible && !ocReady && runner==null) bootOpenCode(); };
     private boolean importing;
     private long turnStart, lastUpdate;
     private String phase, turnResult = "";
     private boolean incomplete, failed, stopping;
+    private boolean hasReport, hasTool, interrupted;
+    private boolean unreadOutput;
+
+    private void markOutput(boolean unread) {
+        if(unreadOutput==unread) return;
+        unreadOutput=unread;
+        jump.setColorFilter(unread ? palette.onAccent : INK);
+        jump.setBackground(AlpineUi.ripple(this,
+                AlpineUi.shape(this,unread?accent:PANEL,unread?0:edge,24),24));
+        String label=unread ? "New output · Jump to latest message" : "Jump to latest message";
+        jump.setContentDescription(label);
+        jump.setTooltipText(label);
+    }
+
+    private boolean canContinue() {
+        return incomplete || ((failed || interrupted) && (hasReport || hasTool));
+    }
+
+    private void rememberReport(String value) {
+        if(value.trim().isEmpty()) return;
+        hasReport=true;
+        incomplete=ReplyState.openFence(value);
+    }
     private boolean drawingHistory;
     private TextView usage;
     private ImageButton jump;
@@ -126,6 +152,7 @@ public final class ChatActivity extends Activity {
     private int tailEnd() { return Math.max(0,history.getHeight()-scroll.getHeight()); }
 
     private void updateJump() {
+        if(follow) markOutput(false);
         boolean show=ChatTail.showJump(messages!=null && messages.length()>0,follow,
                 tailEnd()-scroll.getScrollY(),dp(2));
         if(show==jumpShown) return;
@@ -306,14 +333,37 @@ public final class ChatActivity extends Activity {
         final ImageView arrow=new ImageView(ChatActivity.this);
         final TextView files=text("",11,MINT);
         final Map<JSONArray,String> edits=new LinkedHashMap<>();
+        final RunIndex index=new RunIndex();
+        final TextView filter=text("Filter",11,accent);
+        RunIndex.Filter selected=RunIndex.Filter.ALL;
         boolean expanded;
+        void select(RunIndex.Filter choice){
+            selected=choice;
+            for(int i=0;i<body.getChildCount();i++)
+                body.getChildAt(i).setVisibility(index.matches(i,choice)?View.VISIBLE:View.GONE);
+            if(!expanded)bar.performClick();else refresh();
+        }
+        void chooseFilter(){
+            LinearLayout list=box(true);
+            Dialog d=panel(false,"Activity log",list);
+            String[] names={"All steps","Failures","File edits","Commands"};
+            for(RunIndex.Filter choice:RunIndex.Filter.values()){
+                int count=index.count(choice);
+                if(count>0)row(list,d,names[choice.ordinal()]+ "   ·   "+count,
+                        choice==selected?"Current filter":"Show matching steps",()->select(choice));
+            }
+            d.show();
+        }
         WorkCard(ChatTimeline.Block<JSONArray> block) {
             this.block=block;
             bar.setGravity(Gravity.CENTER_VERTICAL);
-            bar.setPadding(dp(9),dp(7),dp(9),dp(7));
+            bar.setPadding(dp(6),dp(8),dp(8),dp(8));
             bar.setMinimumHeight(dp(48));
             bar.setBackground(AlpineUi.ripple(ChatActivity.this,AlpineUi.shape(ChatActivity.this,
-                    (PANEL&0xffffff)|0xc0000000,edge,12),12));
+                    (SURFACE&0xffffff)|0xe9000000,0,8),8));
+            View rail=new View(ChatActivity.this);
+            rail.setBackgroundColor(accent);
+            bar.addView(rail,dp(2),-1);
             mark.setGravity(Gravity.CENTER);
             bar.addView(mark,dp(24),-2);
             LinearLayout labels=box(true);
@@ -332,7 +382,12 @@ public final class ChatActivity extends Activity {
             arrow.setImageResource(R.drawable.vs_down);
             arrow.setColorFilter(DIM);
             arrow.setRotation(-90);
-            bar.addView(arrow,dp(18),dp(18));
+            filter.setGravity(Gravity.CENTER);
+            filter.setPadding(dp(6),0,dp(6),0);
+            filter.setOnClickListener(v->chooseFilter());
+            filter.setBackground(AlpineUi.ripple(ChatActivity.this,AlpineUi.shape(ChatActivity.this,PANEL,edge,7),7));
+            bar.addView(filter,-2,dp(38));
+            bar.addView(arrow,dp(22),dp(18));
             bar.setOnClickListener(v->{
                 pulse(v);
                 expanded=!expanded;
@@ -363,6 +418,7 @@ public final class ChatActivity extends Activity {
             if(i<body.getChildCount()) body.removeViewAt(i);
             LinearLayout card=step.thought?thoughtCard(step.row.optString(1)):toolCard(step.row,
                     !block.closed && runner!=null);
+            card.setVisibility(index.matches(i,selected)?View.VISIBLE:View.GONE);
             body.addView(card,i,new LinearLayout.LayoutParams(-1,-2));
         }
         void refresh() {
@@ -377,9 +433,18 @@ public final class ChatActivity extends Activity {
             bar.setVisibility(View.VISIBLE);
             body.setVisibility(expanded?View.VISIBLE:View.GONE);
             int unresolved=live?0:block.running;
-            String counts=ReplyState.summary(block.tools,block.thoughts,live?block.running:0,block.failed);
+            if(index.count(selected)==0 && selected!=RunIndex.Filter.ALL){
+                selected=RunIndex.Filter.ALL;
+                for(int i=0;i<body.getChildCount();i++)body.getChildAt(i).setVisibility(View.VISIBLE);
+            }
+            filter.setVisibility(block.tools>0?View.VISIBLE:View.GONE);
+            filter.setText(selected==RunIndex.Filter.ALL?"Filter":selected==RunIndex.Filter.COMMANDS?"Shell":selected==RunIndex.Filter.EDITS?"Edits":"Failed");
+            filter.setContentDescription("Filter activity log, "+selected);
+            String counts=index.summary();
+            if(live && block.running>0)counts+="  ·  "+block.running+" running";
+            if(block.failed>0)counts+="  ·  "+block.failed+" failed";
             if(unresolved>0) counts+=" · "+unresolved+" unconfirmed";
-            String label=block.heading(live,System.currentTimeMillis())+" · "+counts;
+            String label=block.heading(live,System.currentTimeMillis()).replace("Worked ","Run ").replace("Working","Running")+"   /   "+counts;
             boolean warning=block.failed>0 || unresolved>0 || block.result.equals("Interrupted");
             String glyph=live?"●":warning?"!":block.result.equals("Stopped")?"■":"✓";
             if(!glyph.contentEquals(mark.getText())) mark.setText(glyph);
@@ -390,7 +455,12 @@ public final class ChatActivity extends Activity {
                 if(block.failed>0) tintCount(line,block.failed+" failed",light?0xffab2030:AlpineUi.ERR);
                 title.setText(line);
             }
-            String detail=block.preview();
+            int focus=index.focus(live);
+            String detail=focus<0?block.preview():block.steps.get(focus).preview;
+            boolean failure=focus>=0 && block.steps.get(focus).failed;
+            if(failure)detail="Failed · "+detail;
+            preview.setTextColor(failure?(light?0xffab2030:AlpineUi.ERR):DIM);
+            preview.setTypeface(Typeface.MONOSPACE);
             if(!detail.contentEquals(preview.getText())) preview.setText(detail);
             preview.setVisibility(detail.isEmpty()?View.GONE:View.VISIBLE);
             bar.setContentDescription(label+" "+detail+(expanded?", collapse":", expand"));
@@ -431,14 +501,16 @@ public final class ChatActivity extends Activity {
             card=new WorkCard(slot.block);
             workCards.put(slot.block,card);
         }
+        RunIndex.Kind kind=RunIndex.kind(cleanToolName(name),thought);
+        card.index.record(slot.index,kind,running,error);
         JSONObject params=data.optJSONObject("input");
-        if(params!=null && (params.has("newString") || params.has("new_string") || params.has("content") || params.has("patchText"))){
+        if(kind==RunIndex.Kind.EDIT && params!=null && (params.has("newString") || params.has("new_string") || params.has("content") || params.has("patchText"))){
             String path=params.optString("filePath",params.optString("path",params.optString("file_path","")));
             if(path.isEmpty()&&params.has("patchText"))path="Patch";
             if(!path.isEmpty()){
                 String change=(error?"Failed ":running?"Editing ":"Edited ")+path;
                 card.edits.put(row,change);
-                card.files.setText(TextUtils.join("  ·  ",card.edits.values()));
+                card.files.setText(change+(card.edits.size()>1?"  ·  "+card.edits.size()+" edit attempts":""));
                 card.files.setVisibility(View.VISIBLE);
 
             }
@@ -659,7 +731,7 @@ public final class ChatActivity extends Activity {
         }
         boolean active = runner != null || importing || ocInstalling;
         wave.setVisibility(active ? View.VISIBLE : View.GONE);
-        boolean idle = !active && ocReady && !failed && !incomplete && turnResult.isEmpty();
+        boolean idle = !active && ocReady && !failed && !canContinue() && turnResult.isEmpty();
         progress.setVisibility(idle ? View.GONE : View.VISIBLE);
         if (idle) {
             progress.setText("");
@@ -673,7 +745,10 @@ public final class ChatActivity extends Activity {
         }
         progress.setTextColor(failed ? AlpineUi.ERR : incomplete ? AlpineUi.AMBER : DIM);
         if (light && (failed || incomplete)) progress.setTextColor(failed?0xffa81a29:0xff915100);
-        if (failed && incomplete) progress.setText("Reply interrupted · Tap to draft a continuation");
+        if (canContinue()) {
+            progress.setText(incomplete ? "Code cut off · Tap to continue" :
+                    interrupted ? "Stopped · Tap to continue" : "Interrupted · Tap to continue");
+        }
         else if (failed) {
             String reason="Turn interrupted";
             for(int i=messages.length()-1;i>=0;i--) {
@@ -684,19 +759,18 @@ public final class ChatActivity extends Activity {
             }
             progress.setText(reason.length()>84?reason.substring(0,84)+"…":reason);
         }
-        else if (incomplete) progress.setText("Code may be incomplete · Tap to draft a continuation");
         else if (!turnResult.isEmpty()) progress.setText(turnResult);
         else progress.setText(statusPill.getText().toString().trim());
-        progress.setClickable(incomplete);
+        progress.setClickable(canContinue());
     }
 
     private void draftContinuation() {
-        if (!incomplete || busy()) return;
-        if (input.length() != 0) {
-            toast("Your draft is still in the composer.");
+        if (!canContinue() || busy()) return;
+        if (input.length() != 0 || !attachments.isEmpty()) {
+            toast("Save or clear your current draft and attachments first.");
             return;
         }
-        input.setText("The previous code block ended early. Please provide the complete corrected file.");
+        input.setText(ReplyState.continuation(incomplete,hasTool));
         input.setSelection(input.length());
         input.requestFocus();
     }
@@ -882,7 +956,7 @@ public final class ChatActivity extends Activity {
                         ? OpenCodeBridge.beginUiBoot(this) : null;
         prefs = getSharedPreferences("chat", MODE_PRIVATE);
         int old=prefs.getInt("chatTheme",0);
-        ChatTheme theme=ChatTheme.read(prefs.getString("scene",old==1?"AMOLED":"FROST"));
+        ChatTheme theme=ChatTheme.read(prefs.getString("scene",old==1?"AMOLED":"RIDGE"));
         int chosen=prefs.getInt("sceneMode",old==2?ChatTheme.LIGHT:ChatTheme.DARK);
         // Restore the previous dark Aurora look once. Later theme selections always win.
         if(!prefs.getBoolean("auroraRestore38",false)) {
@@ -1060,14 +1134,16 @@ public final class ChatActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
 
 
-        int pillFill = light ? palette.row : 0xff090b10;
-        int pillStroke = light ? ChatTheme.mix(pillFill, accent, .28f) : 0xff222a36;
-        int modeFill = pillFill;
-        int modeStroke = pillStroke;
+        int pillFill = palette.code;
+        int pillStroke = edge;
+        int modeFill = ChatTheme.mix(SURFACE,accent,.13f);
+        int modeStroke = ChatTheme.mix(SURFACE,accent,.36f);
 
         // Header bar
         LinearLayout bar = box(false);
         bar.setBackgroundColor(Color.TRANSPARENT);
+        bar.setBaselineAligned(false);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(8), dp(5), dp(10), dp(5));
         root.addView(bar, -1, -2);
 
@@ -1095,7 +1171,7 @@ public final class ChatActivity extends Activity {
         titles.addView(statusPill, -1, -2);
         bar.addView(titles, flex());
 
-        project = text("", tablet ? 12 : 11, light ? AlpineUi.ICE : AlpineUi.INK);
+        project = text("", tablet ? 12 : 11, accent);
         if (tablet) PhoneUi.bold(project);
         project.setGravity(Gravity.CENTER);
         project.setSingleLine();
@@ -1108,6 +1184,7 @@ public final class ChatActivity extends Activity {
         project.setOnClickListener(v -> roots(true));
         bar.addView(project, new LinearLayout.LayoutParams(-2, dp(tablet?28:24)));
 
+        bar.addView(iconBox(R.drawable.chat_folder,accent,"Workspace",40,20,Color.TRANSPARENT,0,()->workspace(0)),dp(40),dp(40));
         FrameLayout add = iconBox(R.drawable.chat_new, INK, "New chat", 38, tablet ? 29 : 24, Color.TRANSPARENT, 0, () -> switchChat("", dir));
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(dp(38), dp(38));
         nlp.leftMargin = dp(6);
@@ -1166,6 +1243,7 @@ public final class ChatActivity extends Activity {
         feed.addView(scroll,-1,-1);
         jump=new ImageButton(this);
         jumpShown=false;
+        unreadOutput=false;
         jump.setContentDescription("Jump to latest message");
         jump.setTooltipText("Jump to latest message");
         jump.setImageResource(R.drawable.ui_jump_latest);
@@ -1218,10 +1296,15 @@ public final class ChatActivity extends Activity {
         dock.addView(strip, -1, -2);
 
         // Controls strip above composer
+        LinearLayout composer = box(true);
+        int editorFill=ChatTheme.mix(SURFACE,PANEL,.38f);
+        GradientDrawable compNormal = AlpineUi.shape(this, editorFill, edge, 20);
+        GradientDrawable compFocus = AlpineUi.shape(this, editorFill, accent, 20);
+        composer.setBackground(compNormal);
+        composer.setPadding(dp(8), dp(4), dp(8), dp(8));
         LinearLayout options = box(false);
-        options.setPadding(dp(2), dp(1), dp(2), dp(4));
 
-        mode = button("", "Change agent", MINT, () -> {
+        mode = button("", "Change agent", accent, () -> {
             if (!busy()) { agent = agent.equals("build") ? "plan" : "build"; save(); labels(); }
         });
         PhoneUi.size(mode,11);
@@ -1231,7 +1314,7 @@ public final class ChatActivity extends Activity {
         mode.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, modeFill, modeStroke, 14), 14));
         options.addView(mode);
 
-        thinkBtn = button("", "Thinking level", AlpineUi.ICE, this::chooseVariant);
+        thinkBtn = button("", "Thinking level", INK, this::chooseVariant);
         PhoneUi.size(thinkBtn,11);
         PhoneUi.bold(thinkBtn);
         thinkBtn.setMinimumHeight(dp(28));
@@ -1253,25 +1336,9 @@ public final class ChatActivity extends Activity {
         promptBtn.setVisibility(View.GONE);
         options.addView(promptBtn, plp);
 
-        // Only consume spare width. A plain View with wrap_content height takes the entire viewport.
-        options.addView(new Space(this), new LinearLayout.LayoutParams(0, 0, 1));
-
-        TextView termPill = button("Terminal ↗", "Open this session in OpenCode terminal", INK, this::terminal);
-        PhoneUi.size(termPill,11);
-        PhoneUi.bold(termPill);
-        termPill.setMinimumHeight(dp(28));
-        termPill.setPadding(dp(10), 0, dp(10), 0);
-        termPill.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, pillFill, pillStroke, 14), 14));
-        options.addView(termPill);
-
-        TextView gear = gearButton();
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(32), dp(32));
-        glp.leftMargin = dp(4);
-        options.addView(gear, glp);
+        options.setBaselineAligned(false);
+        options.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         if(!tablet) {
-            // Keep mobile bottom controls compact while showing Build, Prompt, Think, Terminal, and Settings.
-            options.setPadding(0,0,0,dp(4));
-            options.removeAllViews();
             PhoneUi.size(mode,10.5f);
             mode.setPadding(dp(9),0,dp(9),0);
             mode.setMaxWidth(dp(64));
@@ -1287,39 +1354,11 @@ public final class ChatActivity extends Activity {
             thinkBtn.setSingleLine();
             thinkBtn.setEllipsize(TextUtils.TruncateAt.END);
             thinkBtn.setMinimumHeight(dp(34));
-            options.addView(mode,-2,-2);
-            LinearLayout.LayoutParams mplp = new LinearLayout.LayoutParams(-2,-2);
-            mplp.leftMargin = dp(4);
-            options.addView(promptBtn, mplp);
-            LinearLayout slot=box(false);
-            slot.setPadding(dp(4),0,0,0);
-            slot.addView(thinkBtn,-2,-2);
-            options.addView(slot,flex());
-            phoneIcon(termPill,R.drawable.terminal_status);
-            phoneIcon(gear,R.drawable.chat_settings);
-            options.addView(termPill,dp(38),dp(38));
-            options.addView(gear,dp(38),dp(38));
-            dock.addView(options,-1,-2);
-        } else {
-        HorizontalScrollView tools = new HorizontalScrollView(this);
-        tools.setFillViewport(true);
-        tools.setHorizontalScrollBarEnabled(false);
-        tools.addView(options, -2, -2);
-        dock.addView(tools, -1, -2);
         }
-
-        // Keep the send control outside the flexible model label.
-        LinearLayout composer = box(true);
-        GradientDrawable compNormal = AlpineUi.shape(this, PANEL, edge, 16);
-        GradientDrawable compFocus = AlpineUi.shape(this, PANEL, accent, 16);
-        composer.setBackground(compNormal);
-        composer.setPadding(dp(tablet?9:7), dp(4), dp(tablet?9:7), dp(5));
-        dock.addView(composer, -1, -2);
-
         input = PhoneUi.regular(new EditText(this));
         input.setBackground(null);
         input.setPadding(dp(5), dp(4), dp(5), dp(3));
-        input.setHint(tablet?"Describe a task or ask a question…":"Ask OpenCode…");
+        input.setHint("Ask about this project…");
         input.setHintTextColor(DIM);
         input.setTextColor(INK);
         input.setHighlightColor((accent & 0xffffff) | 0x55000000);
@@ -1338,9 +1377,19 @@ public final class ChatActivity extends Activity {
         input.setMinimumHeight(dp(tablet?38:34));
         input.setMaxLines(6);
         input.setOnFocusChangeListener((v, hasFocus) -> composer.setBackground(hasFocus ? compFocus : compNormal));
-        composer.addView(input, -1, -2);
+        LinearLayout line=box(false);
+        TextView shortcut=button(">_","Local commands",accent,this::localCommands);
+        shortcut.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
+        shortcut.setGravity(Gravity.CENTER);
+        shortcut.setPadding(0,0,0,0);
+        shortcut.setBackgroundColor(Color.TRANSPARENT);
+        line.addView(shortcut,dp(38),dp(42));
+        line.addView(input,flex());
+        composer.addView(line,-1,-2);
 
         LinearLayout actions = box(false);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setBaselineAligned(false);
         actions.setPadding(0, dp(2), 0, 0);
         composer.addView(actions, -1, -2);
 
@@ -1385,7 +1434,20 @@ public final class ChatActivity extends Activity {
         sendIcon.setColorFilter(Color.WHITE);
         FrameLayout.LayoutParams silp = new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER);
         sendBtn.addView(sendIcon, silp);
-        actions.addView(sendBtn, dp(32), dp(32));
+        actions.addView(sendBtn, dp(40), dp(40));
+        // Keep the actions pinned above the editor as it grows.
+        LinearLayout toolbar=box(false);
+        toolbar.setBaselineAligned(false);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        toolbar.setPadding(dp(2),0,dp(8),dp(3));
+        HorizontalScrollView tools=new HorizontalScrollView(this);
+        tools.setHorizontalScrollBarEnabled(false);
+        tools.addView(options,-2,-2);
+        toolbar.addView(tools,flex());
+        toolbar.addView(iconBox(R.drawable.terminal_status,INK,"Terminal",40,20,0,0,this::terminal),dp(40),dp(40));
+        toolbar.addView(iconBox(R.drawable.chat_settings,INK,"Settings",40,20,0,0,this::settings),dp(40),dp(40));
+        dock.addView(toolbar,-1,-2);
+        dock.addView(composer,-1,-2);
 
         if(android.os.Build.VERSION.SDK_INT>=30) animateKeyboard(root);
         if (vscreenFab != null) vscreenFab.onPause();
@@ -1421,6 +1483,60 @@ public final class ChatActivity extends Activity {
         });
     }
 
+    private String modelSummary() {
+        int count=catalogModels.length();
+        if(count==0) return modelsLoading || modelRetryPending ? "Loading models…" : "Models unavailable";
+        return count+(count==1 ? " model" : " models");
+    }
+
+    private void requestModels() {
+        if(!ocReady || modelsLoading || isDestroyed() || isFinishing()) return;
+        statusPill.removeCallbacks(retryModels);
+        modelRetryPending=false;
+        final int generation=bootGeneration;
+        modelsLoading=true;
+        labels();
+        if(messages.length()==0 && welcomeHint instanceof TextView) ((TextView)welcomeHint).setText(welcomeDescription());
+        OpenCodeBridge.get(getApplicationContext()).discoverModels(modelEndpoint,catalog ->
+            runOnUiThread(() -> {
+                if(isDestroyed() || isFinishing() || generation!=bootGeneration) return;
+                modelsLoading=false;
+                if(!ocReady) return;
+                JSONArray fresh=catalog==null ? null : catalog.optJSONArray("models");
+                boolean hasList=fresh!=null && fresh.length()>0;
+                String selected=catalog==null ? "" : catalog.optString("default","");
+                if(hasList) {
+                    catalogModels=fresh;
+                    if(!selected.isEmpty()) defaultModelId=selected;
+                    else if(findModelInfo(defaultModelId)==null) defaultModelId="";
+                    Map<String,Object> cache=new HashMap<>();
+                    cache.put("models",fresh);
+                    cache.put("default",defaultModelId);
+                    prefs.edit().putString("cachedCatalog",new JSONObject(cache).toString())
+                        .putLong("catalogMs",Math.max(0,android.os.SystemClock.elapsedRealtime()-bootStart-prefs.getLong("serviceMs",0))).apply();
+                }
+                int delay=ModelDiscovery.retryDelay(modelRetries,hasList,!selected.isEmpty());
+                if(delay>=0 && visible) {
+                    modelRetryPending=true;
+                    modelRetries++;
+                    statusPill.postDelayed(retryModels,delay);
+                }
+                labels();
+                if(messages.length()==0 && runner==null && welcomeHint instanceof TextView)
+                    ((TextView)welcomeHint).setText(welcomeDescription());
+                if(openPickerWhenReady && (hasList || delay<0)) {
+                    openPickerWhenReady=false;
+                    if(visible && runner==null && !importing) chooseModel();
+                }
+            }));
+    }
+
+    private String welcomeDescription() {
+        if(!ocReady) return "Starting OpenCode · "+dir;
+        String version=opencodeVersion.isEmpty() ? "" : " v"+opencodeVersion;
+        return (PhoneUi.phone(this) ? "" : "OpenCode"+version+" · ")+dir+" · "+modelSummary();
+    }
+
     /** Auto-detects OpenCode installation, boots the service, and loads live models + thinking levels. */
     private void bootOpenCode() { bootOpenCode(null); }
 
@@ -1441,6 +1557,7 @@ public final class ChatActivity extends Activity {
         if(runner!=null) {
             ocInstalled=ocReady=true;
             statusPill.setText("  ● Connected");
+            if(catalogModels.length()==0 || defaultModelId.isEmpty()) requestModels();
             labels();
             return;
         }
@@ -1463,6 +1580,9 @@ public final class ChatActivity extends Activity {
         if(startup==null) bootStart=android.os.SystemClock.elapsedRealtime();
         prefs.edit().remove("serviceMs").remove("catalogMs").apply();
         final int generation=++bootGeneration;
+        statusPill.removeCallbacks(retryModels);
+        modelRetryPending=false;
+        modelRetries=0;
         statusPill.removeCallbacks(retryBoot);
         OpenCodeBridge.prepareUiAsync(this, startup, new OpenCodeBridge.BootCallback() {
             @Override public void onMissingBinary() {
@@ -1491,7 +1611,9 @@ public final class ChatActivity extends Activity {
                     booting=false;
                     prefs.edit().putLong("serviceMs",android.os.SystemClock.elapsedRealtime()-bootStart).apply();
                     ocInstalled=ocReady=true;
-                    modelsLoading=true;
+                    modelEndpoint=endpoint;
+                    opencodeVersion=endpoint.version;
+                    requestModels();
                     attempts=0;
                     statusPill.setText(endpoint.version.isEmpty()?"  ● Connected":"  ● v"+endpoint.version);
                     statusPill.setTextColor(light?0xff006336:AlpineUi.GREEN);
@@ -1501,37 +1623,12 @@ public final class ChatActivity extends Activity {
                     if(linked() && runner==null && !importing) syncSession(id,session,dir,endpoint,true);
                 });
             }
-            @Override public void onCatalog(String version, JSONObject catalog) {
-                runOnUiThread(() -> {
-                    if(isDestroyed() || isFinishing() || generation!=bootGeneration) return;
-                    modelsLoading=false;
-                    prefs.edit().putLong("catalogMs",Math.max(0,android.os.SystemClock.elapsedRealtime()-bootStart-prefs.getLong("serviceMs",0))).apply();
-                    opencodeVersion = version == null ? "" : version;
-                    attempts=0;
-                    if (catalog != null && catalog.optJSONArray("models")!=null && catalog.optJSONArray("models").length()>0) {
-                        Map<String,Object> cache=new HashMap<>();
-                        cache.put("models",catalog.optJSONArray("models"));
-                        cache.put("default",catalog.optString("default",""));
-                        prefs.edit().putString("cachedCatalog",new JSONObject(cache).toString()).apply();
-                        catalogModels = catalog.optJSONArray("models");
-                        if (catalogModels == null) catalogModels = new JSONArray();
-                        defaultModelId = catalog.optString("default", "");
-                    }
-                    String tag = opencodeVersion.isEmpty() ? "Ready" : ("v" + opencodeVersion);
-                    statusPill.setText("  ● " + tag);
-                    statusPill.setTextColor(light?0xff006336:AlpineUi.GREEN);
-                    if (messages.length() == 0) {
-                        renderWelcomeOrSetup();
-                        reveal(history);
-                    }
-                    labels();
-                });
-            }
             @Override public void onError(String message) {
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing() || generation!=bootGeneration) return;
                     booting=false;
                     ocReady = false;
+                    openPickerWhenReady=false;
                     statusPill.setText("  Retry ↻");
                     statusPill.setTextColor(AlpineUi.ERR);
                     if(attempts<3 && visible && runner==null) {
@@ -1543,22 +1640,6 @@ public final class ChatActivity extends Activity {
                 });
             }
         });
-    }
-
-    private void phoneIcon(TextView button,int resource) {
-        android.graphics.drawable.Drawable glyph=getDrawable(resource).mutate();
-        glyph.setTint(INK);
-        glyph.setBounds(0,0,dp(18),dp(18));
-        button.setText("");
-        button.setCompoundDrawables(glyph,null,null,null);
-        button.setPadding(dp(10),0,dp(10),0);
-        button.setBackground(AlpineUi.ripple(this,AlpineUi.shape(this,0,0,18),18));
-    }
-
-    private TextView gearButton() {
-        TextView gear = button("", "Settings", DIM, this::settings);
-        icon(gear, R.drawable.chat_settings, DIM);
-        return gear;
     }
 
     /** Derives session header from AI-generated title first, falling back cleanly until generated. */
@@ -1677,7 +1758,7 @@ public final class ChatActivity extends Activity {
         } else if (info != null) {
             modelLabel = info.optString("name", defaultModelId);
         } else {
-            modelLabel = modelsLoading ? "Loading…" : ocReady ? "Default" : (ocInstalled ? "Starting…" : "Setup");
+            modelLabel = modelsLoading || modelRetryPending ? "Loading…" : ocReady ? (catalogModels.length()==0 ? "Retry models" : "Default") : (ocInstalled ? "Starting…" : "Setup");
         }
         modelBtn.setText(modelLabel);
         modelBtn.setContentDescription("Choose model, current model "+modelLabel);
@@ -1713,8 +1794,8 @@ public final class ChatActivity extends Activity {
         updateUsage();
         if (runner == null) {
             sendIcon.setImageResource(R.drawable.chat_send);
-            sendIcon.setColorFilter(light?Color.WHITE:0xff10101b);
-            sendBtn.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this,accent,0,16),16));
+            sendIcon.setColorFilter(palette.onAccent);
+            sendBtn.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this,accent,0,20),20));
             sendBtn.setContentDescription("Send");
         } else {
             sendIcon.setImageResource(R.drawable.vs_stop);
@@ -1810,6 +1891,7 @@ public final class ChatActivity extends Activity {
                 }
                 restore.apply();
             }
+            if(ReplyFooter.repair(messages)) historyDirty=true;
             if(runner==null && prefs.getBoolean(id+"unfinished",false)) {
                 String partial=prefs.getString(id+"partial","");
                 JSONArray last=messages.optJSONArray(messages.length()-1);
@@ -1834,6 +1916,7 @@ public final class ChatActivity extends Activity {
             toast("Some attachments could not be restored");
         }
         failed = incomplete = stopping = false;
+        hasReport=hasTool=interrupted=false;
         turnResult = "";
         for (int i = messages.length() - 1; i >= 0; i--) {
             JSONArray row = messages.optJSONArray(i);
@@ -1841,10 +1924,9 @@ public final class ChatActivity extends Activity {
             String role = row.optString(0);
             if ("user".equals(role)) break;
             if ("error".equals(role)) { failed = true; continue; }
-            if ("reply".equals(role)) {
-                incomplete = ReplyState.openFence(row.optString(1));
-                break;
-            }
+            if ("tool_card".equals(role)) hasTool=true;
+            if ("tool".equals(role) && "Stopped".equals(row.optString(1))) interrupted=true;
+            if ("reply".equals(role) && !hasReport) rememberReport(row.optString(1));
         }
         refreshChips();
         history.removeAllViews();
@@ -1925,18 +2007,12 @@ public final class ChatActivity extends Activity {
         updateJump();
         if(phone) scroll.scrollTo(0,0);
         welcomeHint=null;
-        ImageView peak = new ImageView(this);
-        peak.setImageResource(R.drawable.peaks);
-        FrameLayout scene = new FrameLayout(this);
-        ImageView range = new ImageView(this);
-        if (palette.theme.top==palette.theme.bottom && !light) range.setImageResource(R.drawable.chat_range);
-        range.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        scene.addView(range, -1, -1);
-        FrameLayout.LayoutParams logo = new FrameLayout.LayoutParams(dp(phone?60:68), dp(phone?60:68), Gravity.CENTER);
-        logo.topMargin = dp(6);
-        scene.addView(peak, logo);
+        ImageView scene=new ImageView(this);
+        scene.setImageResource(R.drawable.chat_summit);
+        scene.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        scene.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         welcomeScene=scene;
-        history.addView(scene, -1, dp(phone?68:96));
+        history.addView(scene, -1, dp(phone?78:108));
         fitWelcome(scroll.getHeight());
 
         if (!ocInstalled) {
@@ -2073,48 +2149,73 @@ public final class ChatActivity extends Activity {
         installLogBox = null;
         installBtnView = null;
 
-        TextView welcome = text("What are we building?", phone?17:25, INK);
+        TextView welcome = text("What shall we build?", phone?18:24, INK);
         PhoneUi.bold(welcome);
         welcome.setGravity(Gravity.CENTER);
         welcome.setPadding(0, dp(8), 0, 0);
         history.addView(welcome);
-        String hintStr = ocReady
-                ? ("OpenCode " + (opencodeVersion.isEmpty() ? "" : "v" + opencodeVersion + " ")
-                    + "· " + dir + " · " + (catalogModels == null ? 0 : catalogModels.length()) + " models")
-                : ("Starting OpenCode · " + dir);
+        String hintStr=welcomeDescription();
         TextView hint = text(hintStr, 13, DIM);
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(0, dp(8), 0, 0);
+        welcomeHint=hint;
         if(phone) {
-            welcomeHint=hint;
             PhoneUi.size(hint,12);
-            if(ocReady) hint.setText(dir+"  ·  "+(catalogModels==null?0:catalogModels.length())+" models");
             fitWelcome(scroll.getHeight());
         }
         history.addView(hint);
 
         LinearLayout starters = box(phone);
+        starters.setBaselineAligned(false);
         starters.setGravity(Gravity.CENTER);
         starters.setPadding(0, dp(phone?8:20), 0, dp(6));
-        addStarter(starters, "Explore project", R.drawable.ui_search, AlpineUi.ICE,
+        addStarter(starters, "Explore project", R.drawable.ui_search, accent, "Map the codebase",
                 "Explain how this project is organized and where to start.");
-        addStarter(starters, "Fix a bug", R.drawable.ui_refresh, MINT,
+        addStarter(starters, "Fix a bug", R.drawable.ui_refresh, light?0xff126c75:0xff73ceff, "Trace an issue",
                 "Help me debug this issue: ");
-        addStarter(starters, "Plan a feature", R.drawable.chat_doc, 0xffbfadff,
+        addStarter(starters, "Plan a feature", R.drawable.chat_doc, light?0xff6543a5:0xffc6b5ff, "Outline next steps",
                 "Outline an implementation plan for ");
         if(phone) {
             history.addView(starters,-1,-2);
             return;
         }
-        HorizontalScrollView suggestions = new HorizontalScrollView(this);
-        suggestions.setFillViewport(true);
-        suggestions.setHorizontalScrollBarEnabled(false);
-        suggestions.addView(starters, -2, -2);
-        history.addView(suggestions, -1, -2);
+        history.addView(starters,new LinearLayout.LayoutParams(-2,-2));
     }
 
-    private void addStarter(LinearLayout parent, String label, int iconId, int tint, String draft) {
-        TextView item = button(label, label, INK, () -> {
+    private void addStarter(LinearLayout parent, String label, int iconId, int tint, String detail, String draft) {
+        boolean phone=PhoneUi.phone(this);
+        LinearLayout item=box(!phone);
+        item.setBaselineAligned(false);
+        item.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(12),dp(phone?8:14),dp(12),dp(phone?8:14));
+        item.setMinimumHeight(dp(48));
+        item.setContentDescription(label+", "+detail);
+        item.setFocusable(true);
+        item.setBackground(AlpineUi.ripple(this,AlpineUi.shape(this,SURFACE,
+                ChatTheme.mix(SURFACE,tint,.23f),16),16));
+        ImageView glyph=new ImageView(this);
+        glyph.setImageResource(iconId);
+        glyph.setColorFilter(tint);
+        glyph.setPadding(dp(7),dp(7),dp(7),dp(7));
+        glyph.setBackground(AlpineUi.shape(this,ChatTheme.mix(SURFACE,tint,.12f),0,11));
+        item.addView(glyph,dp(32),dp(32));
+        TextView title=text(label,phone?12:13,INK);
+        PhoneUi.bold(title);
+        title.setPadding(dp(phone?12:0),dp(phone?0:12),0,0);
+        if(phone) {
+            item.addView(title,flex());
+            ImageView arrow=new ImageView(this);
+            arrow.setImageResource(R.drawable.ui_chevron);
+            arrow.setColorFilter(DIM);
+            item.addView(arrow,dp(16),dp(16));
+        } else {
+            item.addView(title,-1,-2);
+            TextView sub=text(detail,11,DIM);
+            sub.setPadding(0,dp(4),0,0);
+            item.addView(sub,-1,-2);
+        }
+        item.setOnClickListener(v -> {
+            pulse(item);
             int start = Math.max(0, input.getSelectionStart());
             int end = Math.max(start, input.getSelectionEnd());
             input.requestFocus();
@@ -2123,28 +2224,8 @@ public final class ChatActivity extends Activity {
             input.post(() -> getSystemService(android.view.inputmethod.InputMethodManager.class)
                     .showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));
         });
-        PhoneUi.size(item,13);
-        item.setMinimumHeight(dp(42));
-        item.setPadding(dp(12), 0, dp(12), 0);
-        item.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, SURFACE, edge, 14), 14));
-        android.graphics.drawable.Drawable icon = getDrawable(iconId).mutate();
-        icon.setTint(tint);
-        icon.setBounds(0, 0, dp(16), dp(16));
-        item.setCompoundDrawablesRelative(icon, null, null, null);
-        item.setCompoundDrawablePadding(dp(8));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.setMargins(dp(4), 0, dp(4), 0);
-        if(PhoneUi.phone(this)) {
-            item.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-            PhoneUi.size(item,12);
-            item.setMinimumHeight(dp(40));
-            item.setSingleLine(false);
-            item.setMaxLines(2);
-            item.setPadding(dp(12),dp(5),dp(12),dp(5));
-            item.setCompoundDrawablePadding(dp(10));
-            lp.width=-1;
-            lp.setMargins(dp(6),dp(2),dp(6),dp(2));
-        }
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(phone?-1:dp(158),-2);
+        lp.setMargins(dp(5),dp(3),dp(5),dp(3));
         parent.addView(item, lp);
     }
 
@@ -2289,11 +2370,23 @@ public final class ChatActivity extends Activity {
                 View wrap=history.getChildAt(i);
                 if(wrap instanceof LinearLayout){
                     View child=((LinearLayout)wrap).getChildAt(0);
+                    if(!(child instanceof VirtualReply))child=((LinearLayout)wrap).getChildAt(1);
                     if(child instanceof VirtualReply)((VirtualReply)child).update(wrap.getTop(),y-h,y+2*h);
                 }
             }
         });
     }
+    private void addReplyFooter(LinearLayout parent,JSONArray item) {
+        String modelId=item.optString(3,"");
+        if(modelId.isEmpty()) return;
+        JSONObject info=findModelInfo(modelId);
+        String name=info==null ? modelId.substring(modelId.lastIndexOf('/')+1) : info.optString("name",modelId);
+        TextView footer=text(name,11,DIM);
+        footer.setPadding(dp(4),dp(4),dp(4),0);
+        footer.setTooltipText(modelId);
+        parent.addView(footer);
+    }
+
     private void draw(JSONArray item) {
         if (item == null) return;
         String role = item.optString(0);
@@ -2321,6 +2414,7 @@ public final class ChatActivity extends Activity {
             content.inflateBody();
             scheduleWindow();
             imageLinks(boxWrap,value);
+            addReplyFooter(boxWrap,item);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.setMargins(0, dp(continueReply?0:2), 0, dp(4));
             history.addView(boxWrap, lp);
@@ -2342,11 +2436,11 @@ public final class ChatActivity extends Activity {
     /** Renders user text plus inline image previews / attachment tags in chat history. */
     private void drawUserTurn(String value, JSONArray attPaths) {
         LinearLayout wrap = box(true);
-        wrap.setGravity(Gravity.END);
+        wrap.setGravity(Gravity.RIGHT);
 
         if (attPaths != null && attPaths.length() > 0) {
             LinearLayout mediaRow = box(false);
-            mediaRow.setGravity(Gravity.END);
+            mediaRow.setGravity(Gravity.RIGHT);
             mediaRow.setPadding(0, 0, 0, dp(6));
             for (int i = 0; i < attPaths.length(); i++) {
                 String path = attPaths.optString(i, "");
@@ -2372,17 +2466,32 @@ public final class ChatActivity extends Activity {
 
         if (value != null && !value.trim().isEmpty()) {
             boolean phone = PhoneUi.phone(this);
-            TextView t = text(value, (phone?12:14)+fontDelta, INK);
+            TextView t = new TextView(this) {
+                @Override protected void onMeasure(int widthSpec,int heightSpec) {
+                    if(MeasureSpec.getMode(widthSpec)==MeasureSpec.AT_MOST) {
+                        int limit=BubbleWidth.limit(MeasureSpec.getSize(widthSpec),phone,dp(560));
+                        widthSpec=MeasureSpec.makeMeasureSpec(limit,MeasureSpec.AT_MOST);
+                    }
+                    super.onMeasure(widthSpec,heightSpec);
+                }
+            };
+            PhoneUi.regular(t);
+            PhoneUi.size(t,(phone?12:14)+fontDelta);
+            t.setTextColor(INK);
+            t.setText(value);
             t.setTextIsSelectable(true);
             t.setLineSpacing(dp(Math.max(0,gap-1)), 1);
             t.setPadding(dp(phone?10:11), dp(phone?5:7), dp(phone?10:11), dp(phone?5:7));
-            t.setBackground(AlpineUi.shape(this, palette.bubble, edge, 15));
+            GradientDrawable bubble=AlpineUi.shape(this,palette.bubble,0,16);
+            float radius=dp(16), tail=dp(5);
+            bubble.setCornerRadii(new float[]{radius,radius,radius,radius,tail,tail,radius,radius});
+            t.setBackground(bubble);
             wrap.addView(t, -2, -2);
         }
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.gravity = Gravity.END;
-        lp.setMargins(dp(32), dp(4), 0, dp(4));
+        lp.gravity = Gravity.RIGHT;
+        lp.setMargins(0, dp(4), 0, dp(4));
         history.addView(wrap, lp);
 
         String pLabel = value != null && !value.trim().isEmpty()
@@ -2945,6 +3054,18 @@ public final class ChatActivity extends Activity {
         save();
     }
 
+    private void localCommands(){
+        LinearLayout list=box(true);
+        Dialog d=panel(false,"Project shortcuts",list);
+        row(list,d,"Runs","Manage queued prompts and local models",()->workspace(0));
+        row(list,d,"Tasks","Open the project checklist",()->workspace(1));
+        row(list,d,"Memory","Search offline or set project instructions",()->workspace(2));
+        row(list,d,"Tool history","Search this session’s commands and output",()->workspace(3));
+        row(list,d,"Floating shell","Open a command window in "+dir,()->workspace(4));
+        row(list,d,"Project folder","Choose a different directory",()->roots(true));
+        d.show();
+    }
+
     private void send() {
         if (runner != null) {
             activity("Stopping");
@@ -2991,9 +3112,11 @@ public final class ChatActivity extends Activity {
         final String modelArg = sendModel;
 
         ChatTurn task = new ChatTurn(this,id,prompt,pending);
+        task.responseModel=(modelArg.isEmpty()?defaultModelId:modelArg).split("#",2)[0];
         runner = task;
         task.attach(events);
         incomplete = failed = stopping = false;
+        hasReport=hasTool=interrupted=false;
         turnResult = "";
         phase = "Thinking";
         progress.setClickable(false);
@@ -3038,14 +3161,19 @@ public final class ChatActivity extends Activity {
             } catch(JSONException e) { failed=true; toast("Could not refresh history"); }
             return;
         }
+        if(!follow && ("stream".equals(kind) || "reply".equals(kind) || "tool_card".equals(kind)
+                || "error".equals(kind))) markOutput(true);
+        if(kind.equals("thought")) clearStream();
         if(kind.equals("stream")) closeWork("");
         if (kind.equals("stream") && !visible) return;
         if (kind.equals("stream")) {
             if (!stopping) { previewReply(value); activity("Writing"); }
             return;
         }
-        if ((kind.equals("done") || kind.equals("error")) && !task.partial.isEmpty())
+        if ((kind.equals("done") || kind.equals("error")) && !task.partial.isEmpty()) {
+            rememberReport(task.partial);
             appendOrUpdate("reply",task.partial,null);
+        }
         if (kind.equals("reply") || kind.equals("done") || kind.equals("error")) clearStream();
         if (kind.equals("activity")) {
             activity(value);
@@ -3064,7 +3192,25 @@ public final class ChatActivity extends Activity {
             labels();
         } else if (kind.equals("done")) {
             runner = null;
+            interrupted=task.stopped || !value.isEmpty();
             task.failed=task.failed || failed;
+            if(!task.failed && !task.stopped && value.isEmpty()) {
+                try {
+                    JSONArray answer=ReplyFooter.finish(messages,task.responseModel);
+                    if(answer!=null) {
+                        historyDirty=true;
+                        save();
+                        for(int i=history.getChildCount()-1;i>=0;i--) {
+                            View row=history.getChildAt(i);
+                            if(row.getTag()==answer && row instanceof LinearLayout) {
+                                addReplyFooter((LinearLayout)row,answer);
+                                below();
+                                break;
+                            }
+                        }
+                    }
+                } catch(JSONException invalid) { toast("Could not save reply model"); }
+            }
             if(drawer!=null) progress.post(()->{ if(drawer!=null) drawer.refresh(); });
             progress.removeCallbacks(turnClock);
             long seconds = (android.os.SystemClock.elapsedRealtime() - turnStart) / 1000;
@@ -3093,9 +3239,10 @@ public final class ChatActivity extends Activity {
             }
         } else {
             if (kind.equals("reply")) {
-                incomplete = ReplyState.openFence(value);
+                rememberReport(value);
                 activity("Received text");
             } else if (kind.equals("tool_card")) {
+                hasTool=true;
                 try {
                     JSONObject tool=new JSONObject(value);
                     String status=tool.optString("status","running");
@@ -3105,7 +3252,7 @@ public final class ChatActivity extends Activity {
             }
             else if (kind.equals("thought")) activity("Thinking");
             else if (kind.equals("error")) failed = true;
-            if (kind.equals("error") && input.length() == 0 && !incomplete) {
+            if (kind.equals("error") && ReplyState.restorePrompt(input.length()!=0,!attachments.isEmpty(),hasReport || hasTool)) {
                 input.setText(prompt);
                 input.setSelection(input.length());
                 attachments.putAll(pending);
@@ -3441,8 +3588,27 @@ public final class ChatActivity extends Activity {
     private void chooseModel() {
         if (busy()) return;
         if (catalogModels == null || catalogModels.length() == 0) {
-            if (modelsLoading) { toast("Loading models…"); return; }
+            if (modelsLoading || modelRetryPending || booting) {
+                if(modelRetryPending) requestModels();
+                openPickerWhenReady=true;
+                toast("Loading models…");
+                return;
+            }
+            if(ocReady) {
+                new AlertDialog.Builder(this).setTitle("Models unavailable")
+                    .setMessage("Retry the model list or enter a provider and model manually.")
+                    .setPositiveButton("Retry",(dialog,which)->{
+                        modelRetries=0;
+                        openPickerWhenReady=true;
+                        requestModels();
+                    })
+                    .setNeutralButton("Custom model",(dialog,which)->chooseCustomModel())
+                    .setNegativeButton("Cancel",null).show();
+                return;
+            }
             if (ocInstalled && !ocReady) {
+                openPickerWhenReady=true;
+                userStoppedOpenCode=false;
                 toast("Starting OpenCode to fetch models…");
                 bootOpenCode();
                 return;
@@ -3620,7 +3786,9 @@ public final class ChatActivity extends Activity {
         segVis.setOnClickListener(v -> { visionOnlyFilter = true; populate.run(); });
         refreshBtn.setOnClickListener(v -> {
             d.dismiss();
-            bootOpenCode();
+            modelRetries=0;
+            openPickerWhenReady=true;
+            if(ocReady) requestModels(); else { userStoppedOpenCode=false; bootOpenCode(); }
             toast("Refreshing OpenCode models…");
         });
         populate.run();
@@ -3884,6 +4052,9 @@ public final class ChatActivity extends Activity {
             header.addView(iconBox(R.drawable.ui_power,AlpineUi.ERR,"Stop OpenCode",44,21,0,0,()->{
                 userStoppedOpenCode = true;
                 bootGeneration++;
+                statusPill.removeCallbacks(retryModels);
+                modelRetryPending=false;
+                openPickerWhenReady=false;
                 modelsLoading=false;
                 booting=false;
                 if (runner != null) {
@@ -4430,12 +4601,19 @@ public final class ChatActivity extends Activity {
             attempts=0;
             bootOpenCode();
         }
+        if(ocReady && !modelsLoading && (catalogModels.length()==0 || defaultModelId.isEmpty())) {
+            modelRetries=0;
+            requestModels();
+        }
         below();
         if (vscreenFab != null) vscreenFab.onResume();
     }
     @Override protected void onPause() {
         if (vscreenFab != null) vscreenFab.onPause();
         visible=SessionService.chatVisible=false;
+        openPickerWhenReady=false;
+        statusPill.removeCallbacks(retryModels);
+        modelRetryPending=false;
         motionHandler.removeCallbacks(motion);
         cancelTail();
         scroll.removeCallbacks(paintPending);

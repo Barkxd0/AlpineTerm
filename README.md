@@ -6,6 +6,12 @@ Install [AlpineTerm-v1.0.0-beta.apk](https://github.com/Barkxd0/AlpineTerm/relea
 
 Run `cat /etc/alpine-release` to check the installation. With a network connection run `apk update` then `apk add bash git`. Press the on-screen ENTER key after exit to restart. Files survive session restarts. Uninstalling or clearing app data deletes them. Android may terminate background sessions.
 
+## Chat
+
+Choose Ridgeline in Themes for a mountain backdrop. Tap a starter card to insert an editable prompt. Build, thinking level, sent prompts, Terminal and Settings sit above the composer. Available controls depend on the model and conversation.
+
+The down arrow highlights when new output arrives while you read earlier messages. If a reply is interrupted after work begins, tap the status to draft a continuation. Review the draft before sending. Existing unsent text and attachments stay in the composer.
+
 ## Workspace
 
 Open chat settings and choose **Workspace**. The drawer folder shortcut opens it too. Hold Send to copy the current text to a draft. Attachments stay in the composer.

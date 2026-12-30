@@ -50,13 +50,36 @@ final class ReplyState {
         }
     }
 
+    // Track the opening delimiter so code samples containing shorter fences stay intact.
     static boolean openFence(String text) {
-        boolean open = false;
-        for (String line : text.split("\n")) {
-            String trimmed = line.trim();
-            if (trimmed.startsWith("```") && trimmed.indexOf("```", 3) < 0) open = !open;
+        int width=0;
+        char marker=0;
+        for(String raw:text.split("\n")) {
+            String line=raw.trim();
+            if(line.length()<3) continue;
+            char ch=line.charAt(0);
+            if(ch!='`' && ch!='~') continue;
+            int n=1;
+            while(n<line.length() && line.charAt(n)==ch) n++;
+            if(n<3) continue;
+            if(width==0) {
+                if(ch=='`' && line.indexOf(ch,n)>=0) continue;
+                width=n;
+                marker=ch;
+            } else if(ch==marker && n>=width && n==line.length()) width=0;
         }
-        return open;
+        return width!=0;
+    }
+
+    static boolean restorePrompt(boolean hasDraft,boolean hasFiles,boolean hasProgress) {
+        return !hasDraft && !hasFiles && !hasProgress;
+    }
+
+    static String continuation(boolean code,boolean tools) {
+        String next=code
+            ? "The last code block was cut off. Please provide that block in full, then finish the answer."
+            : "Continue from the last confirmed point. Skip what you already explained.";
+        return tools ? "Check the current project state first. Do not repeat completed actions. "+next : next;
     }
 
     static String summary(int tools,int thoughts,int running,int failed) {

@@ -163,7 +163,23 @@ final class ChatScene extends Drawable {
         c.drawRect(0,0,w,h,p);
         p.setShader(null);
         ChatTheme t=colors.theme;
-        if(t.top!=t.bottom) {
+        if(t==ChatTheme.RIDGE) {
+            // Topographic lines stay clear of the middle of the transcript.
+            haze(c,w*.83f,h*.09f,s*.68f,colors.accent,colors.light?14:23);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(1,s*.0011f));
+            p.setColor(colors.accent);
+            for(int i=0;i<19;i++){
+                float y=h*(.17f-i*.014f);
+                p.setAlpha(10+i%5*3);
+                path.reset();
+                path.moveTo(0,y-h*.095f);
+                path.cubicTo(w*.28f,y+h*.033f,w*.48f,y-h*.19f,w*.68f,y-h*.08f);
+                path.cubicTo(w*.84f,y,w*.86f,y+h*.14f,w,y+h*.10f);
+                c.drawPath(path,p);
+            }
+            p.setStyle(Paint.Style.FILL);
+        } else if(t.top!=t.bottom) {
             int accent=colors.light?colors.accent:t.accent;
             haze(c,w*.82f,h*.18f,w*.72f,t==ChatTheme.NEBULA?0xffdc518c:accent,colors.light?26:52);
             if(t==ChatTheme.NEBULA) {
