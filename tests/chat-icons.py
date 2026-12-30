@@ -80,6 +80,6 @@ assert 'GlobalContextActivity.open' not in src
 assert settings.count('GlobalContextActivity.open(this)')==1
 assert re.findall(r'settingsGroup\(sheet,"([^"]+)"',menu)==['Shortcuts','Appearance','App & service']
 icons=re.findall(r'settingsRow\(\w+,d,R.drawable.(\w+)',menu)
-assert len(icons)==len(set(icons))==9
+assert len(icons)==len(set(icons))==11
 assert 'panel.addView(header' in menu and 'scrollArea.addView(sheet' in menu
-print('Chat menu has nine distinct icons, three groups and a fixed header. Global Context is in Alpine settings only.')
+print('Chat menu has eleven distinct icons, three groups and a fixed header. Global Context is in Alpine settings only.')

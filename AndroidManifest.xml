@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="dev.aiwolfie.alpineterm" android:versionCode="4" android:versionName="0.4-beta">
+    package="dev.aiwolfie.alpineterm" android:versionCode="5" android:versionName="0.5-beta">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="28"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
@@ -14,6 +14,7 @@
         android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/opencode_network" android:label="Alpine Terminal"
         android:theme="@style/AlpineTheme" android:icon="@mipmap/alpine_launcher" android:roundIcon="@mipmap/alpine_launcher">
         <provider android:name=".UpdateFile" android:authorities="dev.aiwolfie.alpineterm.update" android:exported="false" android:grantUriPermissions="true"/>
+        <activity android:name=".ReaSettingsActivity" android:exported="false" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize"/>
         <activity android:name=".GlobalContextActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize"/>
         <activity android:name=".WorkspaceActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden"/>
         <service android:name=".AgentQueue" android:exported="false"/>

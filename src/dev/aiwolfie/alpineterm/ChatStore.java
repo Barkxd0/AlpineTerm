@@ -31,6 +31,29 @@ final class ChatStore {
         return null;
     }
 
+    // A new service session only knows the turns sent after a local branch.
+    static JSONArray withPrefix(SharedPreferences prefs,String key,JSONArray remote)throws JSONException{
+        int n=prefs.getInt(key+"prefix",0);
+        if(n==0 || remote.length()==0)return remote;
+        JSONArray local=new JSONArray(prefs.getString(key+"messages","[]")),merged=new JSONArray();
+        for(int i=0;i<n && i<local.length();i++)merged.put(local.optJSONArray(i));
+        for(int i=0;i<remote.length();i++)merged.put(remote.optJSONArray(i));
+        return merged;
+    }
+    static String branchContext(SharedPreferences prefs,String key){
+        int n=prefs.getInt(key+"prefix",0);
+        if(n<=0)return "";
+        try{
+            JSONArray rows=new JSONArray(prefs.getString(key+"messages","[]"));
+            StringBuilder excerpt=new StringBuilder();
+            for(int i=Math.min(n,rows.length())-1;i>=0 && excerpt.length()<7976;i--){
+                JSONArray row=rows.optJSONArray(i);
+                if(row!=null)excerpt.insert(0,Conversation.part(row.optString(0),row.optString(1),8000-excerpt.length()));
+            }
+            return excerpt.toString();
+        }catch(JSONException invalid){return "";}
+    }
+
     static void release() { cache.evictAll(); }
     static void forget(String key) { cache.remove(key); }
     static void stash(String key,String encoded,JSONArray rows) {

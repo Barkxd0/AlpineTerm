@@ -52,22 +52,23 @@ enum ChatTheme {
             this.theme=theme;
             this.light=light;
             int hue=theme.accent;
+            boolean black=!light && theme==AMOLED;
             sky=light?mix(0xffffffff,hue,.12f):theme.top;
-            horizon=light?mix(0xffffffff,hue,.25f):theme.bottom;
+            horizon=light?mix(0xffffffff,hue,.16f):theme.bottom;
             ink=light?0xff12182b:mix(0xffffffff,hue,.13f);
             accent=light?mix(hue,0xff12142a,.63f):hue;
             muted=light?mix(ink,accent,.68f):mix(ink,sky,.24f);
-            surface=light?0xfffcfdff:mix(sky,hue,.085f);
-            panel=light?mix(0xffffffff,hue,.16f):mix(sky,hue,.14f);
-            bubble=light?mix(0xffffffff,hue,.32f):mix(sky,hue,.22f);
+            surface=black?0xff000000:light?0xfffcfdff:mix(sky,hue,.085f);
+            panel=black?0xff101217:light?mix(0xffffffff,hue,.16f):mix(sky,hue,.14f);
+            bubble=light?mix(0xffffffff,hue,.24f):mix(sky,hue,.22f);
             border=mix(panel,accent,light?.27f:.26f);
             // Keep large menu surfaces neutral and reserve the strongest hue for selection.
-            sheet=light?0xfff3f5fa:mix(0xff0c0e17,sky,.18f);
-            row=light?0xffffffff:mix(0xff191c28,sky,.16f);
+            sheet=black?0xff060709:light?0xfff3f5fa:mix(0xff0c0e17,sky,.18f);
+            row=black?0xff121418:light?0xffffffff:mix(0xff191c28,sky,.16f);
             rowBorder=mix(row,ink,light?.14f:.12f);
             selectedRow=mix(row,accent,light?.08f:.10f);
             onAccent=light?0xffffffff:0xff10101b;
-            code=light?mix(0xffffffff,hue,.075f):mix(sky,0xff030409,.63f);
+            code=black?0xff000000:light?mix(0xffffffff,hue,.075f):mix(sky,0xff030409,.63f);
         }
     }
 }

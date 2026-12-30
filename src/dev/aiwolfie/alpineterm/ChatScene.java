@@ -155,6 +155,12 @@ final class ChatScene extends Drawable {
     }
     @Override public void draw(Canvas c) {
         if(s<=0) return;
+        if(!colors.light && colors.theme==ChatTheme.AMOLED){
+            p.setShader(null);
+            paint(0xff000000,255);
+            c.drawRect(getBounds(),p);
+            return;
+        }
         c.save();
         c.translate(getBounds().left,getBounds().top);
         random.setSeed(773+colors.theme.ordinal());
