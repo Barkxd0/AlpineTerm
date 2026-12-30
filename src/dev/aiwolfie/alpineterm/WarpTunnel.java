@@ -10,14 +10,17 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -37,8 +40,23 @@ final class WarpTunnel {
     private static final String KEY_ENDPOINT = "warp_endpoint";
     private static final String KEY_V4 = "warp_v4";
     private static final String KEY_PORT = "warp_port";
+    private static final String KEY_EP_CURSOR = "warp_ep_cursor";
+    private static final String KEY_LAST_IP = "warp_last_ip";
+    private static final String KEY_LAST_COLO = "warp_last_colo";
     private static final String KEY_COOLDOWN = "warp_cooldown_until";
     private static final long RATE_LIMIT_COOLDOWN_MS = 60_000L;
+    private static final String[] ANYCAST_ENDPOINTS = {
+            "162.159.192.2:2408",
+            "162.159.195.1:2408",
+            "188.114.97.1:2408",
+            "162.159.192.1:2408",
+            "162.159.195.2:2408",
+            "162.159.192.5:2408",
+            "162.159.195.5:2408",
+            "162.159.192.2:500",
+            "188.114.97.2:2408",
+            "162.159.192.7:2408"
+    };
 
     private static WarpTunnel instance;
 
@@ -77,18 +95,28 @@ final class WarpTunnel {
     }
 
     synchronized EgressProxy.Upstream start(Context context, boolean fresh) throws IOException {
+        return start(context, fresh, false);
+    }
+
+    synchronized EgressProxy.Upstream start(Context context, boolean fresh, boolean rotateEndpoint) throws IOException {
         Context app = context.getApplicationContext();
         File bin = binary(app);
         if (!bin.canExecute()) {
             throw new IOException("Missing WARP proxy binary: " + bin.getAbsolutePath());
         }
-        if (!fresh && process != null && process.isAlive() && port > 0) {
+        if (!fresh && !rotateEndpoint && process != null && process.isAlive() && port > 0) {
             return new EgressProxy.Upstream(true, false, "127.0.0.1", port, null, null);
         }
 
         SharedPreferences prefs = app.getSharedPreferences(OpenCodePatch.PREFS, Context.MODE_PRIVATE);
         if (fresh || !hasSavedConfig(prefs)) {
-            register(bin, prefs);
+            try {
+                register(bin, prefs);
+            } catch (IOException regErr) {
+                // On rate-limit (429) or transient registration error, keep rotating across saved credentials.
+                if (!hasSavedConfig(prefs)) throw regErr;
+                Log.w(TAG, "WARP registration skipped (" + regErr.getMessage() + "); rotating endpoint");
+            }
         }
 
         String priv = prefs.getString(KEY_PRIV, "");
@@ -99,25 +127,32 @@ final class WarpTunnel {
             throw new IOException("WARP registration did not return peer config.");
         }
 
-        String ip = endpoint;
+        String regIp = endpoint;
         int colon = endpoint.lastIndexOf(':');
-        if (colon > 0) ip = endpoint.substring(0, colon);
+        if (colon > 0) regIp = endpoint.substring(0, colon);
 
-        String preferredPort = prefs.getString(KEY_PORT, "2408");
-        List<String> ports = new ArrayList<>();
-        ports.add(preferredPort);
-        for (String p : new String[]{"2408", "500", "4500"}) {
-            if (!p.equals(preferredPort)) ports.add(p);
+        int cursor = prefs.getInt(KEY_EP_CURSOR, 0);
+        if (rotateEndpoint) cursor++;
+        List<String> candidates = candidateEndpoints(regIp, cursor);
+        if (rotateEndpoint && candidates.size() > 1) {
+            String first = candidates.get(0);
+            if (first.equals(endpoint)) {
+                candidates.remove(0);
+                candidates.add(first);
+            }
         }
 
         IOException lastErr = null;
-        for (String portStr : ports) {
-            String ep = ip + ":" + portStr;
+        int tried = 0;
+        for (int idx = 0; idx < candidates.size() && tried < 6; idx++) {
+            String ep = candidates.get(idx);
+            tried++;
             try {
                 int boundPort = launchTunnel(bin, priv, peer, ep, v4);
-                if (!portStr.equals(preferredPort)) {
-                    prefs.edit().putString(KEY_PORT, portStr).apply();
-                }
+                prefs.edit()
+                        .putString(KEY_ENDPOINT, ep)
+                        .putInt(KEY_EP_CURSOR, (cursor + idx) % ANYCAST_ENDPOINTS.length)
+                        .apply();
                 return new EgressProxy.Upstream(true, false, "127.0.0.1", boundPort, null, null);
             } catch (IOException e) {
                 lastErr = e;
@@ -125,6 +160,89 @@ final class WarpTunnel {
             }
         }
         throw lastErr == null ? new IOException("Could not start WARP tunnel.") : lastErr;
+    }
+
+    static List<String> candidateEndpoints(String registeredIp, int cursor) {
+        Set<String> ordered = new LinkedHashSet<>();
+        int n = ANYCAST_ENDPOINTS.length;
+        int start = ((cursor % n) + n) % n;
+        for (int i = 0; i < n; i++) {
+            ordered.add(ANYCAST_ENDPOINTS[(start + i) % n]);
+        }
+        if (registeredIp != null && !registeredIp.trim().isEmpty()) {
+            String ip = registeredIp.trim();
+            for (String p : new String[]{"2408", "500", "4500"}) {
+                ordered.add(ip + ":" + p);
+            }
+        }
+        return new ArrayList<>(ordered);
+    }
+
+    static String[] probeTrace(EgressProxy.Upstream spec) {
+        if (spec == null) return null;
+        HttpURLConnection conn = null;
+        try {
+            Proxy p = new Proxy(spec.socks ? Proxy.Type.SOCKS : Proxy.Type.HTTP,
+                    new InetSocketAddress(spec.host, spec.port));
+            conn = (HttpURLConnection) new URL("https://1.1.1.1/cdn-cgi/trace").openConnection(p);
+            conn.setConnectTimeout(4_000);
+            conn.setReadTimeout(5_000);
+            conn.setRequestProperty("User-Agent", "AlpineTerm");
+            if (conn.getResponseCode() != 200) return null;
+            return parseTrace(readAll(conn.getInputStream()));
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    static String[] parseTrace(String traceBody) {
+        if (traceBody == null || traceBody.isEmpty()) return null;
+        String ip = "";
+        String colo = "";
+        for (String line : traceBody.split("\\r?\\n")) {
+            int eq = line.indexOf('=');
+            if (eq <= 0) continue;
+            String k = line.substring(0, eq).trim();
+            String v = line.substring(eq + 1).trim();
+            if ("ip".equals(k)) ip = v;
+            else if ("colo".equals(k)) colo = v;
+        }
+        return ip.isEmpty() ? null : new String[]{ip, colo};
+    }
+
+    static boolean isDistinctExitIp(String prevIp, String nextIp) {
+        if (nextIp == null || nextIp.trim().isEmpty()) return false;
+        if (prevIp == null || prevIp.trim().isEmpty()) return true;
+        return !prevIp.trim().equals(nextIp.trim());
+    }
+
+    static void saveTrace(Context context, String ip, String colo) {
+        if (context == null || ip == null || ip.trim().isEmpty()) return;
+        context.getApplicationContext()
+                .getSharedPreferences(OpenCodePatch.PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_LAST_IP, ip.trim())
+                .putString(KEY_LAST_COLO, colo == null ? "" : colo.trim())
+                .apply();
+    }
+
+    static String lastExitIp(Context context) {
+        if (context == null) return "";
+        return context.getApplicationContext()
+                .getSharedPreferences(OpenCodePatch.PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_LAST_IP, "");
+    }
+
+    static String lastExitLabel(Context context) {
+        if (context == null) return "";
+        SharedPreferences p = context.getApplicationContext()
+                .getSharedPreferences(OpenCodePatch.PREFS, Context.MODE_PRIVATE);
+        String ip = p.getString(KEY_LAST_IP, "");
+        if (ip.isEmpty()) return "";
+        String colo = p.getString(KEY_LAST_COLO, "");
+        return colo.isEmpty() ? ip : (ip + " · " + colo);
     }
 
     private static boolean hasSavedConfig(SharedPreferences prefs) {

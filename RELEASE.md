@@ -1,17 +1,11 @@
-You can now choose when OpenCode asks for permission. Tap **Approvals** beside **Build** in chat.
-
-- **Ask first** lets you review commands, file edits and web requests. Tap **Allow once** or **Reject** above the message box.
-- **Allow all** lets tools run without asking. Use it only in projects you trust.
-- **OpenCode rules** keeps your existing settings. This is the default.
-
-Your choice takes effect with your next message and carries over to new chats.
-
-Upgraded the built-in Analyzer MCP (`analyzer_dex` for Dalvik DEX & packed/XOR/zlib payload detection, `analyzer_anticheat` for anti-debug/hook/root/integrity auditing, ELF hardening & JNI inspection, `dump.cs` xrefs/offsets, and live `proc_info`/`maps_check`/`dumpsys`), expanded the MCP catalog to 47 servers, and improved OpenCode Jailbreak switching and upgrade persistence.
+- **Built-in Cloudflare WARP rotation** now rotates across 10 Cloudflare anycast endpoints (`162.159.192.x`, `162.159.195.x`, `188.114.97.x`, ports `2408` and `500`), verifies live exit IPs via `/cdn-cgi/trace`, and skips duplicate IPs when hunting for a fresh quota exit.
+- **Proxy pool auto-fallback**: accepts bare `host:port` lines (`:1080`, `:1081`, `:9050`, `:9150` default to `socks5://`) and automatically falls back to `socks5://` if an `http://` pool entry fails HTTP CONNECT.
+- Includes **Approvals** beside **Build** in chat, upgraded built-in **Analyzer MCP** (`analyzer_dex`, `analyzer_anticheat`, ELF/JNI inspection, `dump.cs` xrefs/offsets, live `proc_info`/`maps_check`/`dumpsys`), 47 MCP catalog servers, and OpenCode Jailbreak switching/upgrade persistence.
 
 ## Install or update
 
 Already using Alpine Terminal? Open **Settings → Check for updates**, tap **Download**, then **Install**.
 
-For a first install, [download the APK](https://github.com/Barkxd0/AlpineTerm/releases/download/v0.3-beta/AlpineTerm-v0.3-beta.apk) and open it on an ARM64 phone or tablet running Android 9 or later.
+For a first install, [download the APK](https://github.com/Barkxd0/AlpineTerm/releases/download/v0.4-beta/AlpineTerm-v0.4-beta.apk) and open it on an ARM64 phone or tablet running Android 9 or later.
 
-<!-- Android version code 3 -->
+<!-- Android version code 4 -->

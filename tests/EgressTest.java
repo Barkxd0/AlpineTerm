@@ -88,6 +88,33 @@ public class EgressTest {
             echo.close();
         }
 
+        // WARP endpoint rotation, trace parsing, and distinct-IP checks.
+        List<String> eps0 = WarpTunnel.candidateEndpoints("162.159.192.10", 0);
+        List<String> eps1 = WarpTunnel.candidateEndpoints("162.159.192.10", 1);
+        assert eps0.size() >= 10 && !eps0.get(0).equals(eps1.get(0));
+        assert eps0.contains("162.159.192.10:2408") && eps0.contains("162.159.192.10:500");
+
+        String[] trace = WarpTunnel.parseTrace("fl=123f1\nip=104.28.242.145\ncolo=SIN\nwarp=plus\n");
+        assert trace != null && "104.28.242.145".equals(trace[0]) && "SIN".equals(trace[1]);
+        assert WarpTunnel.parseTrace("colo=SIN\n") == null;
+
+        assert WarpTunnel.isDistinctExitIp("", "104.28.242.145");
+        assert !WarpTunnel.isDistinctExitIp("104.28.242.145", "104.28.242.145");
+        assert WarpTunnel.isDistinctExitIp("104.28.242.145", "104.28.210.145");
+
+        // Bare host:port normalization and http:// -> socks5:// fallback helpers.
+        EgressProxy.Upstream bareSocks = EgressProxy.parse("145.220.227.25:1080");
+        assert bareSocks.socks && !bareSocks.tls && "145.220.227.25".equals(bareSocks.host) && bareSocks.port == 1080;
+        EgressProxy.Upstream bareHttp = EgressProxy.parse("1.2.3.4:8080");
+        assert !bareHttp.socks && !bareHttp.tls && "1.2.3.4".equals(bareHttp.host) && bareHttp.port == 8080;
+        EgressProxy.Upstream fallbackSocks = EgressProxy.asSocks5(bareHttp);
+        assert fallbackSocks.socks && !fallbackSocks.tls && "1.2.3.4".equals(fallbackSocks.host) && fallbackSocks.port == 8080;
+        assert "socks5://145.220.227.25:1080".equals(EgressProxy.toSocks5Url("http://145.220.227.25:1080"));
+        assert "socks5://145.220.227.25:1080".equals(EgressProxy.toSocks5Url("145.220.227.25:1080"));
+        assert EgressManager.acceptsCandidate(
+                Collections.singletonList("http://145.220.227.25:1080"),
+                "socks5://145.220.227.25:1080");
+
         System.out.println("Egress checks passed");
     }
 }

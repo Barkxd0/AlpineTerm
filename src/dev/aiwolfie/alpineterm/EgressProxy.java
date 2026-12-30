@@ -85,12 +85,46 @@ final class EgressProxy {
         }
     });
 
+    static Upstream asSocks5(Upstream spec) {
+        if (spec == null) return null;
+        return spec.socks ? spec : new Upstream(true, false, spec.host, spec.port > 0 ? spec.port : 1080, spec.user, spec.pass);
+    }
+
+    static String toSocks5Url(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty()) return value;
+        if (value.regionMatches(true, 0, "http://", 0, 7)) {
+            return "socks5://" + value.substring(7);
+        }
+        if (!value.contains("://")) {
+            return "socks5://" + value;
+        }
+        return value;
+    }
+
+    private static String normalizeRawUrl(String value) {
+        if (value.contains("://")) return value;
+        String authority = value;
+        int slash = authority.indexOf('/');
+        if (slash >= 0) authority = authority.substring(0, slash);
+        int colon = authority.lastIndexOf(':');
+        if (colon > authority.lastIndexOf(']')) {
+            String portStr = authority.substring(colon + 1);
+            if ("1080".equals(portStr) || "1081".equals(portStr)
+                    || "9050".equals(portStr) || "9150".equals(portStr)) {
+                return "socks5://" + value;
+            }
+        }
+        return "http://" + value;
+    }
+
     static Upstream parse(String raw) throws IOException {
         String value = raw == null ? "" : raw.trim();
         if (value.isEmpty()) throw new IOException("Empty proxy URL");
+        String normalized = normalizeRawUrl(value);
         URI uri;
         try {
-            uri = new URI(value);
+            uri = new URI(normalized);
         } catch (Exception e) {
             throw new IOException("Invalid proxy URL: " + value);
         }
