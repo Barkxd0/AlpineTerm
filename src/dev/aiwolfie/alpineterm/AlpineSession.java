@@ -299,7 +299,7 @@ final class AlpineSession extends TerminalSession {
                 appendText("\r\n\033[31m" + error + "\033[0m\r\n");
             }
             if (code == 159) {
-                appendText("\r\n[Alpine Terminal 1.8.4] Possible SIGSYS during startup. Checking PRoot…\r\n");
+                appendText("\r\n[Alpine Terminal] Startup may have been blocked (SIGSYS). Checking PRoot…\r\n");
                 writer.execute(this::checkRuntime);
             }
             appendText("\r\n\033[38;5;215m[Alpine session ended (" + code

@@ -10,6 +10,7 @@ public final class Recovery extends Application {
 
     @Override public void onCreate() {
         super.onCreate();
+        final String version = installedVersion(this);
         new Thread(()->ProjectStorage.output(this),"output-folder").start();
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
@@ -17,7 +18,7 @@ public final class Recovery extends Application {
         Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> {
             try {
                 // Store exception types and frame locations only. Never store terminal output.
-                StringBuilder report = new StringBuilder("Alpine Terminal 1.8.4 / Android API ")
+                StringBuilder report = new StringBuilder("Alpine Terminal " + version + " / Android API ")
                         .append(android.os.Build.VERSION.SDK_INT);
                 Throwable current = failure;
                 for (int i = 0; current != null && i < 4; i++, current = current.getCause()) {
@@ -31,6 +32,15 @@ public final class Recovery extends Application {
                 previous.uncaughtException(thread, failure);
             }
         });
+    }
+
+    static String installedVersion(android.content.Context context) {
+        if (context == null) return "unknown";
+        try {
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+        } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
+            return "unknown";
+        }
     }
 
     static SharedPreferences prefs(Activity activity) {

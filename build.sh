@@ -2,6 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 sdk=${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK}
+version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
+[[ $version =~ ^[0-9][A-Za-z0-9._+-]*$ ]] || { echo "Invalid Android version name" >&2; exit 1; }
+apk="AlpineTerm-v$version.apk"
 tools="$sdk/build-tools/34.0.0"
 platform="$sdk/platforms/android-35/android.jar"
 ndk="${ANDROID_NDK_HOME:-$sdk/ndk/28.2.13676358}"
@@ -43,5 +46,5 @@ if [[ ! -f "$key" ]]; then
         -dname 'CN=Alpine Terminal Local Build')
 fi
 "$tools/apksigner" sign --ks "$key" --ks-key-alias alpine --ks-pass pass:android \
-    --out AlpineTerm-v0.2-beta.apk "$out/aligned.apk"
-"$tools/apksigner" verify --verbose AlpineTerm-v0.2-beta.apk
+    --out "$apk" "$out/aligned.apk"
+"$tools/apksigner" verify --verbose "$apk"

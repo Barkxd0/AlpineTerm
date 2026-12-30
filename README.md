@@ -8,22 +8,20 @@ Run Alpine Linux on **ARM64 Android 9+** without root. The terminal works offlin
 
 ## Get started
 
-1. Install the APK and open Alpine Terminal. The first launch unpacks Alpine Linux.
-2. Run `cat /etc/alpine-release` to check the installation. To install packages online, run `apk update && apk add bash git`.
-3. For AI chat, tap the **OpenCode** icon and follow the setup prompts. OpenCode installs separately. Some model providers require credentials.
+Open the APK and tap **Install**. The first time you open Alpine Terminal, it unpacks Alpine Linux. When the shell prompt appears, you’re ready to go.
 
-## Chat and files
+To check your Alpine version, run `cat /etc/alpine-release`. To install Bash and Git, connect to the internet and run `apk update && apk add bash git`.
 
-Tap the microphone to dictate an editable draft. Hold it for voice chat. Voice input uses Android’s speech recognition service and requires microphone access.
+For updates, open **Settings → Check for updates**. Save your work before tapping **Install**. Uninstalling the app or clearing its data erases private files and chats.
 
-Open **Settings → Global Context** to import Markdown files or write instructions. Review and enable trusted files to include them in new native chat prompts and queued runs across projects. Imports are local copies. Keep secrets out of model prompts.
+## OpenCode
 
-- Scroll up to pause automatic scrolling. Tap the highlighted down arrow to see new output.
-- Tap an interrupted reply’s status to draft a continuation. Review it before sending.
-- Open **Workspace** to manage tasks, queued prompts and project memory. Only share project context you trust your model provider to handle.
-- Save files to `/mnt/output` in Alpine. **Settings → Project storage** shows the corresponding Android folder.
+Tap the **OpenCode** icon to install it. Choose a project folder and a model, then type your first message. Some providers require an API key.
 
-Back up important files and chats before uninstalling or clearing app data. Both actions erase private app storage.
+- **Voice** — Tap the microphone to dictate a draft or hold it for voice chat. Android needs microphone access and a speech recognition service.
+- **Projects** — Open **Workspace** to see tasks, queued messages and project memory.
+- **Instructions** — Go to **Settings → Global Context** to write instructions or import a Markdown file. The app saves a local copy. Enabled instructions go to your model across projects, including queued tasks. Leave out passwords and API keys.
+- **Files** — Save your work in `/mnt/output`. Open **Settings → Project storage** to find the folder on Android.
 
 ## Build from source
 

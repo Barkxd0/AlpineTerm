@@ -107,7 +107,7 @@ final class AppUpdates {
                 if(!"uploaded".equals(asset.optString("state")))continue;
                 AppUpdates candidate=new AppUpdates(code,tag,asset);
                 if(!UpdatePolicy.valid(tag,asset.optString("name"),candidate.url,candidate.digest,candidate.size))continue;
-                if(code==0)throw new IOException("Missing version code");
+                if(code==0)continue; // An incomplete release must not hide other valid updates.
                 known=true;
                 if(code>best){best=code;result=candidate;}
             }
@@ -142,14 +142,14 @@ final class AppUpdates {
     }
     private void prompt(Activity a){
         new AlertDialog.Builder(a).setTitle("Update available")
-            .setMessage("Download Alpine Terminal "+tag+" ("+String.format(Locale.ROOT,"%.1f MB",size/1048576.0)+")? Save your work first. Android will ask you to confirm installation.")
+            .setMessage("Download Alpine Terminal "+tag+" ("+String.format(Locale.ROOT,"%.1f MB",size/1048576.0)+")? Save your work before installing. Android will ask you to confirm.")
             .setNegativeButton("Later",null)
             .setPositiveButton("Download",(d,i)->download(a)).show();
     }
     private void install(Activity a){
         if(!ready || UpdateFile.apk(a).length()!=size){
             ready=false;
-            toast(a,"Update file unavailable. Check for updates again.");
+            toast(a,"The download is missing. Check for updates to download it again.");
             return;
         }
         try{
@@ -195,7 +195,7 @@ final class AppUpdates {
         popup=new WeakReference<>(d);
         Runnable render=()->{
             bar.setProgress(percent);
-            status.setText(ready?"100% · Verified and ready to install":
+            status.setText(ready?"100% · Ready to install":
                 percent==100?"100% · Verifying update…":"Downloading · "+percent+"%");
             d.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(ready);
             d.getButton(AlertDialog.BUTTON_NEGATIVE).setText(ready?"Later":"Hide");
@@ -255,7 +255,7 @@ final class AppUpdates {
                     AlertDialog d=popup.get();
                     if(d!=null)d.dismiss();
                     if(current!=null && !current.isDestroyed())
-                        toast(current,"Update download or verification failed. Try again later.");
+                        toast(current,"Couldn’t download or verify the update. Try again later.");
                 });
             }
         },"release-download").start();

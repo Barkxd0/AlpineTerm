@@ -1,7 +1,18 @@
 package dev.aiwolfie.alpineterm;
 
 public final class UpdatePolicyTest {
-    public static void main(String[] args){
+    public static void main(String[] args) throws Exception {
+        var manifest = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+                .newDocumentBuilder().parse("AndroidManifest.xml").getDocumentElement();
+        String currentTag = "v" + manifest.getAttribute("android:versionName");
+        long currentCode = Long.parseLong(manifest.getAttribute("android:versionCode"));
+        String notes = java.nio.file.Files.readString(java.nio.file.Path.of("RELEASE.md"));
+        String download = UpdatePolicy.ROOT + currentTag + "/AlpineTerm-" + currentTag + ".apk";
+        assert currentCode > 0 && UpdatePolicy.code(notes) == currentCode
+                : "Keep the Android version code in RELEASE.md for installed clients";
+        assert notes.contains(download) : "Check the APK link in RELEASE.md";
+        assert java.nio.file.Files.readString(java.nio.file.Path.of("README.md")).contains(download)
+                : "Check the APK link in README.md";
         String tag="v0.1-beta", name="AlpineTerm-v0.1-beta.apk";
         String url=UpdatePolicy.ROOT+tag+"/"+name;
         String hash="sha256:e236c71b0df461aeb0d09d723d0b900a692b581058a7a26c03bf87c5430773fa";

@@ -743,7 +743,7 @@ final class AlpineMcpServer {
                     result.put("capabilities", caps);
                     JSONObject info = new JSONObject();
                     info.put("name", analyzerMode ? ANALYZER_SERVER_NAME : SERVER_NAME);
-                    info.put("version", "1.9.12");
+                    info.put("version", Recovery.installedVersion(app));
                     result.put("serverInfo", info);
                     result.put("instructions", analyzerMode
                             ? "Built-in standalone Analyzer MCP: use analyzer_dump for dump.cs/SDK headers, analyzer_binary for ELF .so/APK/string inspection, and analyzer_debug_app to launch/debug installed or target APKs in Android's Virtual Screen and collect runtime logcat."
@@ -1211,7 +1211,7 @@ final class AlpineMcpServer {
         conn.setConnectTimeout(15_000);
         conn.setReadTimeout(25_000);
         conn.setInstanceFollowRedirects(true);
-        conn.setRequestProperty("User-Agent", "AlpineTerm-MCP/1.9.12");
+        conn.setRequestProperty("User-Agent", "AlpineTerm-MCP/" + Recovery.installedVersion(app));
 
         try {
             int status = conn.getResponseCode();

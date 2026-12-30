@@ -500,9 +500,10 @@ public final class OpenCodePatchActivity extends Activity {
         vscreenView.setLineSpacing(0, 1.2f);
         vCard.addView(vscreenView, -1, -2);
 
-        TextView footer = label("Alpine Terminal 0.2-beta  ·  ARM64  ·  PRoot", 12, 0xff64748b);
+        String versionLabel = "Alpine Terminal " + Recovery.installedVersion(this);
+        TextView footer = label(versionLabel + "  ·  ARM64  ·  PRoot", 12, 0xff64748b);
         if(phone) {
-            footer.setText("Alpine Terminal  ·  0.2-beta");
+            footer.setText(versionLabel);
             PhoneUi.size(footer,11);
             footer.setTextColor(MUTED);
         }

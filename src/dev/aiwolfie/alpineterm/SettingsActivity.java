@@ -236,7 +236,7 @@ public final class SettingsActivity extends Activity {
         TextView hTitle = AlpineUi.label(this, "Alpine Terminal", 16, INK);
         PhoneUi.bold(hTitle);
         heroTxt.addView(hTitle);
-        heroTxt.addView(AlpineUi.label(this, "ARM64  /  v" + installedVersion(), 12, MUTED));
+        heroTxt.addView(AlpineUi.label(this, "ARM64  /  v" + Recovery.installedVersion(this), 12, MUTED));
         hero.addView(heroTxt, new LinearLayout.LayoutParams(0, -2, 1));
         content.addView(hero, -1, -2);
 
@@ -345,7 +345,7 @@ public final class SettingsActivity extends Activity {
         final String profile = owner;
         TextView[] updates = navRow(about, R.drawable.ui_refresh, 0xff18353a, BLUE, "Check for updates",
                 () -> AppUpdates.check(this,true));
-        showDetail(updates, "Automatic checks every 12 hours while using the app");
+        showDetail(updates, "Checks every 12 hours while you use the app");
         about.addView(divider());
         TextView[] github = navRow(about, R.drawable.chat_web, 0xff22253f, INK, "Developer on GitHub",
                 () -> openGitHub(profile, ""));
@@ -358,7 +358,7 @@ public final class SettingsActivity extends Activity {
         }
 
         TextView footer = PhoneUi.regular(new TextView(this));
-        footer.setText("Alpine Terminal " + installedVersion() + "  ·  ARM64  ·  PRoot");
+        footer.setText("Alpine Terminal " + Recovery.installedVersion(this) + "  ·  ARM64  ·  PRoot");
         PhoneUi.size(footer,12);
         footer.setTextColor(0xff64748b);
         footer.setGravity(Gravity.CENTER);
@@ -366,14 +366,6 @@ public final class SettingsActivity extends Activity {
         content.addView(footer, -1, -2);
 
         vscreenFab = VScreenFab.attach(this);
-    }
-
-    private String installedVersion() {
-        try {
-            android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(), 0);
-            return info.versionName;
-        }
-        catch (android.content.pm.PackageManager.NameNotFoundException missing) { return "unknown"; }
     }
 
     private void showDetail(TextView[] row, String detail) {

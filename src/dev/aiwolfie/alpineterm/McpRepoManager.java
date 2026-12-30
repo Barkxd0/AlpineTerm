@@ -542,7 +542,7 @@ final class McpRepoManager {
             conn.setConnectTimeout(10000);
             conn.setReadTimeout(15000);
             conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("User-Agent", "AlpineTerm/1.9.12");
+            conn.setRequestProperty("User-Agent", "AlpineTerm");
             int code = conn.getResponseCode();
             if (code != 200) throw new IOException("HTTP " + code);
             try (InputStream in = conn.getInputStream()) {

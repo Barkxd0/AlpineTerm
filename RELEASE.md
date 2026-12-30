@@ -13,3 +13,5 @@
 ## Using OpenCode for the first time
 
 Tap the **OpenCode** icon in the terminal and follow the setup steps to install it. To use voice input, allow microphone access when Android asks. Dictation uses your phone or tablet’s speech service.
+
+<!-- Android version code 2 -->
