@@ -6,7 +6,7 @@ You can now choose when OpenCode asks for permission. Tap **Approvals** beside *
 
 Your choice takes effect with your next message and carries over to new chats.
 
-We also upgraded the built-in Analyzer MCP (`analyzer_dex` for Dalvik DEX & packed/XOR/zlib payload detection, `analyzer_anticheat` for anti-debug/hook/root/integrity auditing, ELF hardening & JNI inspection, `dump.cs` xrefs/offsets, and live `proc_info`/`maps_check`/`dumpsys`), expanded the MCP catalog to 47 servers, and improved OpenCode Jailbreak switching and upgrade persistence.
+Upgraded the built-in Analyzer MCP (`analyzer_dex` for Dalvik DEX & packed/XOR/zlib payload detection, `analyzer_anticheat` for anti-debug/hook/root/integrity auditing, ELF hardening & JNI inspection, `dump.cs` xrefs/offsets, and live `proc_info`/`maps_check`/`dumpsys`), expanded the MCP catalog to 47 servers, and improved OpenCode Jailbreak switching and upgrade persistence.
 
 ## Install or update
 
