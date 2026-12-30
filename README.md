@@ -4,7 +4,7 @@
 
 Run Alpine Linux on **ARM64 Android 9+** without root. The terminal works offline. Optional OpenCode chat lets you work with AI in your project folder.
 
-**[Download v0.3-beta APK](https://github.com/Barkxd0/AlpineTerm/releases/download/v0.3-beta/AlpineTerm-v0.3-beta.apk)** · [Release notes and checksums](https://github.com/Barkxd0/AlpineTerm/releases/tag/v0.3-beta)
+**[Download v0.2-beta APK](https://github.com/Barkxd0/AlpineTerm/releases/download/v0.2-beta/AlpineTerm-v0.2-beta.apk)** · [Release notes and checksums](https://github.com/Barkxd0/AlpineTerm/releases/tag/v0.2-beta)
 
 ## Get started
 
@@ -18,7 +18,6 @@ For updates, open **Settings → Check for updates**. Save your work before tapp
 
 Tap the **OpenCode** icon to install it. Choose a project folder and a model, then type your first message. Some providers require an API key.
 
-- **Permissions** — Tap **Approvals** beside **Build** to choose which actions need your permission.
 - **Voice** — Tap the microphone to dictate a draft or hold it for voice chat. Android needs microphone access and a speech recognition service.
 - **Projects** — Open **Workspace** to see tasks, queued messages and project memory.
 - **Instructions** — Go to **Settings → Global Context** to write instructions or import a Markdown file. The app saves a local copy. Enabled instructions go to your model across projects, including queued tasks. Leave out passwords and API keys.
