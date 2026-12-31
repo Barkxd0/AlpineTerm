@@ -1,10 +1,10 @@
-![Alpine Terminal](AlpineTerm-preview.png)
-
 # Alpine Terminal
 
 Run Alpine Linux on **ARM64 Android 9+** without root. The terminal works offline. Optional OpenCode chat lets you work with AI in your project folder.
 
 **[Download v0.5-beta APK](https://github.com/Barkxd0/AlpineTerm/releases/download/v0.5-beta/AlpineTerm-v0.5-beta.apk)** · [Release notes and checksums](https://github.com/Barkxd0/AlpineTerm/releases/tag/v0.5-beta)
+
+![Alpine Terminal on Android showing OpenCode chat, the terminal, package store, themes, chat settings and app settings](docs/Alpine-Terminal-Gallery.png)
 
 ## Get started
 
