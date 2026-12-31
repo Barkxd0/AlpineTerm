@@ -540,7 +540,6 @@ final class OpenCodePatch {
         boolean wantedJb = installed && (applied || jb.isConfigured() || jb.hasActiveFileOnDisk());
         boolean wantedEgress = applied
                 || (installed && EgressManager.get(app).autoEgress())
-                || EgressManager.get(app).warpActive()
                 || !EgressManager.poolLines(app).isEmpty()
                 || EgressManager.hasProfile(app);
         boolean wantedMcp = AlpineMcpServer.get(app).enabled() && installed;

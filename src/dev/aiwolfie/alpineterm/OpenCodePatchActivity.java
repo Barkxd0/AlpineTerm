@@ -34,11 +34,41 @@ public final class OpenCodePatchActivity extends Activity {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private VScreenFab vscreenFab;
+    private DeviceNetwork deviceNetwork;
+    private boolean resumed;
+
+    private LinearLayout networkOverview() {
+        LinearLayout panel = card();
+        TextView status = label("", 14, GREEN);
+        PhoneUi.bold(status);
+        cardHeader(panel, "↕", 0xff122c27, GREEN, "Device network", null);
+        status.setPadding(0, dp(6), 0, dp(3));
+        panel.addView(status, -1, -2);
+        TextView details = label("", 13, MUTED);
+        panel.addView(details, -1, -2);
+        TextView note = label("Test GitHub checks github.com over Android’s connection. It doesn’t test the OpenCode route below.", 12, MUTED);
+        note.setPadding(0, dp(8), 0, dp(10));
+        panel.addView(note, -1, -2);
+        TextView result = label("", 13, BLUE);
+        result.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        result.setPadding(0, 0, 0, dp(10));
+        panel.addView(result, -1, -2);
+        TextView test = action("Test GitHub", FIELD, BORDER, ACCENT);
+        TextView history = action("History", FIELD, BORDER, INK);
+        LinearLayout row = new LinearLayout(this);
+        row.setBaselineAligned(false);
+        row.addView(test, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(new View(this), dp(8), 1);
+        row.addView(history, new LinearLayout.LayoutParams(0, -2, 1));
+        panel.addView(row, -1, -2);
+        deviceNetwork = new DeviceNetwork(this, status, details, test, result, history);
+        return panel;
+    }
     private TextView headerBadge, installView, jbView, egressView, egressPill, mcpLinkBadge, vscreenView, outputView, modelButton;
     private EditText poolInput;
     private Switch autoJb, autoEgress, vscreenSwitch;
     private final TextView[] routeButtons = new TextView[EgressManager.Route.values().length];
-    private TextView applyButton, syncPromptsButton, rotateButton, resetButton, saveButton;
+    private TextView applyButton, syncPromptsButton, rotateButton, resetButton, saveButton, fetchPoolButton;
     private TextView openVScreenButton, vscreenSizeButton, vscreenIdleButton;
     private TextView jbModelsHeader;
     private LinearLayout jbModelsContainer;
@@ -307,32 +337,46 @@ public final class OpenCodePatchActivity extends Activity {
         LinearLayout egressCard = card();
         LinearLayout.LayoutParams egLp = new LinearLayout.LayoutParams(-1, -2);
 
-        content.addView(egressCard, egLp);
+        LinearLayout networkPage = new LinearLayout(this);
+        networkPage.setOrientation(LinearLayout.VERTICAL);
+        content.addView(networkPage, -1, -2);
+        networkPage.addView(networkOverview(), -1, -2);
+        egLp.topMargin = dp(12);
+        networkPage.addView(egressCard, egLp);
         egressPill = label("Direct", 12, GREEN);
         egressPill.setPadding(dp(8), dp(3), dp(8), dp(3));
         egressPill.setBackground(shape(FIELD, BORDER, 12));
-        cardHeader(egressCard, "⇄", 0xff122c27, GREEN, "Connection", egressPill);
-        LinearLayout routes = new LinearLayout(this);
-        routes.setBaselineAligned(false);
-        for (EgressManager.Route route : EgressManager.Route.values()) {
-            TextView option = action(route.label,FIELD,BORDER,INK);
-            PhoneUi.size(option,PhoneUi.phone(this)?12:14);
-            option.setPadding(dp(3),dp(6),dp(3),dp(6));
-            option.setOnClickListener(v -> {
-                if (route == EgressManager.Route.POOL
-                        && !poolInput.getText().toString().equals(egress.poolText())) {
-                    showOutput("Save your proxy pool before connecting.");
-                    return;
-                }
-                runConnection(route,false);
-            });
-            routeButtons[route.ordinal()]=option;
-            LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-1,1);
-            cell.setMargins(dp(2),0,dp(2),0);
-            routes.addView(option,cell);
+        cardHeader(egressCard, "⇄", 0xff122c27, GREEN, "OpenCode route", egressPill);
+        LinearLayout routesWrap = new LinearLayout(this);
+        routesWrap.setOrientation(LinearLayout.VERTICAL);
+        EgressManager.Route[] allRoutes = EgressManager.Route.values();
+        for (int start = 0; start < allRoutes.length; start += 2) {
+            LinearLayout routeRow = new LinearLayout(this);
+            routeRow.setBaselineAligned(false);
+            for (int j = start; j < Math.min(start + 2, allRoutes.length); j++) {
+                final EgressManager.Route route = allRoutes[j];
+                TextView option = action(route.label, FIELD, BORDER, INK);
+                PhoneUi.size(option, PhoneUi.phone(this) ? 12 : 14);
+                option.setPadding(dp(4), dp(7), dp(4), dp(7));
+                option.setOnClickListener(v -> {
+                    if (route == EgressManager.Route.POOL
+                            && !poolInput.getText().toString().equals(egress.poolText())) {
+                        showOutput("Save your proxy pool before connecting.");
+                        return;
+                    }
+                    runConnection(route, route != EgressManager.Route.DIRECT);
+                });
+                routeButtons[route.ordinal()] = option;
+                LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, -1, 1);
+                cell.setMargins(dp(2), 0, dp(2), 0);
+                routeRow.addView(option, cell);
+            }
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+            if (start > 0) rlp.topMargin = dp(6);
+            routesWrap.addView(routeRow, rlp);
         }
-        egressCard.addView(routes,-1,-2);
-        TextView hint=label("Tap a route to connect. Rotation stays within the selected route.",12,MUTED);
+        egressCard.addView(routesWrap, -1, -2);
+        TextView hint=label("Tap a route to connect. Proxy pool verifies free-model access and clears stale limit holds before connecting.",12,MUTED);
         hint.setPadding(0,dp(8),0,dp(14));
         egressCard.addView(hint,-1,-2);
 
@@ -361,9 +405,19 @@ public final class OpenCodePatchActivity extends Activity {
         poolSize.setMargins(0, dp(4), 0, dp(8));
         egressCard.addView(poolInput, poolSize);
 
+        LinearLayout poolActions = new LinearLayout(this);
+        poolActions.setBaselineAligned(false);
         saveButton = action("Save proxy pool", 0xff1e293b, BORDER, INK);
         saveButton.setOnClickListener(v -> savePool());
-        egressCard.addView(saveButton, -1, -2);
+        fetchPoolButton = action("Fetch free exits", 0xff122c27, BORDER, GREEN);
+        fetchPoolButton.setOnClickListener(v -> fetchFreePool());
+        LinearLayout.LayoutParams pHalf1 = new LinearLayout.LayoutParams(0, -1, 1);
+        pHalf1.setMargins(0, 0, dp(4), 0);
+        LinearLayout.LayoutParams pHalf2 = new LinearLayout.LayoutParams(0, -1, 1);
+        pHalf2.setMargins(dp(4), 0, 0, 0);
+        poolActions.addView(saveButton, pHalf1);
+        poolActions.addView(fetchPoolButton, pHalf2);
+        egressCard.addView(poolActions, -1, -2);
 
         autoEgress = new Switch(this);
         styleSwitch(autoEgress);
@@ -512,7 +566,7 @@ public final class OpenCodePatchActivity extends Activity {
             section = state.getInt("settingsSection");
             for(int i=0;i<offsets.length;i++)offsets[i]=state.getInt("offset"+i);
         }
-        installSections(root, tabs, scroll, heroCard, jbCard, egressCard, mcpLinkCard, vCard);
+        installSections(root, tabs, scroll, heroCard, jbCard, networkPage, mcpLinkCard, vCard);
         vscreenFab = VScreenFab.attach(this);
     }
 
@@ -537,6 +591,7 @@ public final class OpenCodePatchActivity extends Activity {
         Runnable update = () -> {
             hero.setVisibility(section == 0 ? View.VISIBLE : View.GONE);
             prompts.setVisibility(hero.getVisibility());
+            deviceNetwork.watch(resumed && section == 1);
             network.setVisibility(section == 1 ? View.VISIBLE : View.GONE);
             mcp.setVisibility(section == 2 ? View.VISIBLE : View.GONE);
             display.setVisibility(mcp.getVisibility());
@@ -678,6 +733,30 @@ public final class OpenCodePatchActivity extends Activity {
         refreshInfo();
     }
 
+    private void fetchFreePool() {
+        if (egressBusy) return;
+        egressBusy = true;
+        setButtonsEnabled();
+        showOutput("Harvesting & probing live free exits (monosans / proxifly)…");
+        EgressManager.get(this).fetchFreeExits(this, new EgressManager.Listener() {
+            @Override public void onProgress(String message) {
+                main.post(() -> { if (!isFinishing() && !isDestroyed()) showOutput(message); });
+            }
+            @Override public void onDone(boolean ok, String message) {
+                main.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    egressBusy = false;
+                    setButtonsEnabled();
+                    if (ok) poolInput.setText(EgressManager.get(OpenCodePatchActivity.this).poolText());
+                    showOutput(message);
+                    refreshInfo();
+                    Toast.makeText(OpenCodePatchActivity.this, ok ? "Free exits added" : "Harvest failed",
+                            Toast.LENGTH_SHORT).show();
+                });
+            }
+        });
+    }
+
     private void runRotate(boolean reset) {
         runConnection(EgressManager.get(this).route(),reset);
     }
@@ -696,7 +775,7 @@ public final class OpenCodePatchActivity extends Activity {
                     if (isFinishing() || isDestroyed()) return;
                     egressBusy = false;
                     setButtonsEnabled();
-                    outputView.setVisibility(View.GONE);
+                    showOutput(message);
                     refreshInfo();
                     Toast.makeText(OpenCodePatchActivity.this, ok ? "Network updated" : "Connection check failed",
                             Toast.LENGTH_SHORT).show();
@@ -711,6 +790,8 @@ public final class OpenCodePatchActivity extends Activity {
         applyButton.setAlpha(enabled ? 1f : 0.5f);
         for (TextView button : routeButtons) button.setEnabled(!egressBusy);
         saveButton.setEnabled(!egressBusy);
+        fetchPoolButton.setEnabled(!egressBusy);
+        fetchPoolButton.setAlpha(egressBusy ? 0.5f : 1f);
         rotateButton.setEnabled(!egressBusy);
         rotateButton.setAlpha(egressBusy ? 0.5f : 1f);
         resetButton.setEnabled(!egressBusy);
@@ -915,6 +996,8 @@ public final class OpenCodePatchActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
+        deviceNetwork.watch(section == 1);
         VScreenManager.get(this).addStateListener(vscreenListener);
         refreshInfo();
         if (vscreenFab != null) vscreenFab.onResume();
@@ -926,6 +1009,8 @@ public final class OpenCodePatchActivity extends Activity {
 
     @Override
     protected void onPause() {
+        resumed = false;
+        deviceNetwork.watch(false);
         if (vscreenFab != null) vscreenFab.onPause();
         servers.cancel();
         VScreenManager.get(this).removeStateListener(vscreenListener);

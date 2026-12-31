@@ -35,27 +35,24 @@ final class EgressManager {
     static final String KEY_ACTIVE_URL = "active_proxy_url";
     static final String KEY_AUTO_EGRESS = "auto_egress";
     enum Route {
-        DIRECT("Direct"), POOL("Proxy pool"), WARP("WARP");
+        DIRECT("Direct"),
+        POOL("Proxy pool");
         final String label;
         Route(String label) { this.label = label; }
-        static Route saved(int index, boolean warp) {
-            return index >= 0 ? POOL : warp ? WARP : DIRECT;
+        static Route saved(int index) {
+            return index >= 0 ? POOL : DIRECT;
         }
     }
 
-    Route route() { return Route.saved(activeIndex(), warpActive()); }
+    Route route() { return Route.saved(activeIndex()); }
 
     String routeBadge() {
         Route selected = route();
         if (selected == Route.DIRECT) return "Direct";
         EgressProxy.Upstream upstream = proxy.getUpstream();
-        if (upstream == null || (selected == Route.WARP && WarpTunnel.get().activePort() <= 0))
-            return "Offline";
-        if (selected == Route.WARP) return "WARP";
+        if (upstream == null) return "Offline";
         return upstream.socks ? "SOCKS5" : upstream.tls ? "HTTPS" : "HTTP";
     }
-
-    static final String KEY_WARP_ACTIVE = "warp_active";
     static final String KEY_LAST_STATUS = "egress_last_status";
 
     private static final String TAG = "AlpineEgress";
@@ -218,27 +215,13 @@ final class EgressManager {
             return;
         }
         EgressProxy.Upstream active = null;
-        String line = activePoolLine(app);
+        Route selected = route();
+        String line = selected == Route.POOL ? activePoolLine(app) : null;
         if (line != null) {
             try {
                 active = EgressProxy.parse(line);
-                setWarpActive(false);
-                WarpTunnel.get().stop();
             } catch (IOException e) {
                 Log.w(TAG, "Active proxy is invalid: " + e.getMessage());
-            }
-        } else if (warpActive() && WarpTunnel.isSupported(app)) {
-            int wp = WarpTunnel.get().activePort();
-            if (wp > 0) {
-                active = new EgressProxy.Upstream(true, false, "127.0.0.1", wp, null, null);
-            } else if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
-                try {
-                    active = WarpTunnel.get().start(app, false);
-                } catch (IOException e) {
-                    Log.w(TAG, "WARP resume failed: " + e.getMessage());
-                }
-            } else {
-                worker.execute(this::prepare);
             }
         }
         proxy.setUpstream(active);
@@ -468,15 +451,6 @@ final class EgressManager {
     String activeStatus() {
         int index = activeIndex();
         List<String> lines = poolLines(app);
-        if (index < 0 && warpActive()) {
-            int wp = WarpTunnel.get().activePort();
-            String exitLabel = WarpTunnel.lastExitLabel(app);
-            String detail = exitLabel.isEmpty()
-                    ? (wp > 0 ? " (127.0.0.1:" + wp + ")" : " (standby)")
-                    : (" " + exitLabel + (wp > 0 ? " · 127.0.0.1:" + wp : " · standby"));
-            return "Exit: Cloudflare WARP" + detail
-                    + " · pool " + lines.size() + " prox" + (lines.size() == 1 ? "y" : "ies");
-        }
         if (index < 0) {
             return "Exit: direct · pool " + lines.size() + " prox" + (lines.size() == 1 ? "y" : "ies");
         }
@@ -511,12 +485,49 @@ final class EgressManager {
         return autoEgress() && route() != Route.DIRECT;
     }
 
-    boolean warpActive() {
-        return prefs(app).getBoolean(KEY_WARP_ACTIVE, false);
-    }
-
-    private void setWarpActive(boolean active) {
-        prefs(app).edit().putBoolean(KEY_WARP_ACTIVE, active).commit();
+    void fetchFreeExits(Context context, Listener listener) {
+        if (!busy.compareAndSet(false, true)) {
+            listener.onDone(false, "An egress action is already running.");
+            return;
+        }
+        Context ctx = context.getApplicationContext();
+        worker.execute(() -> {
+            try {
+                java.net.Proxy fallback = java.net.Proxy.NO_PROXY;
+                if (proxy.port() > 0) {
+                    fallback = new java.net.Proxy(java.net.Proxy.Type.HTTP,
+                            new java.net.InetSocketAddress("127.0.0.1", proxy.port()));
+                }
+                List<String> harvested = FreeExitHarvester.harvest(listener, fallback);
+                List<String> merged = new ArrayList<>();
+                for (String existing : poolLines(ctx)) {
+                    if (!merged.contains(existing)) merged.add(existing);
+                }
+                int added = 0;
+                for (String item : harvested) {
+                    if (!merged.contains(item)) {
+                        merged.add(0, item);
+                        added++;
+                    }
+                }
+                if (merged.size() > 40) merged = merged.subList(0, 40);
+                String combined = String.join("\n", merged);
+                String saveMsg = savePoolLocked(combined);
+                String msg = "Added " + added + " live multi-country exits (" + harvested.size()
+                        + " verified). " + saveMsg;
+                saveStatus(msg);
+                listener.onDone(true, msg);
+            } catch (Exception e) {
+                String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+                saveStatus(msg);
+                listener.onDone(false, msg);
+            } finally {
+                synchronized (rotateLock) {
+                    busy.set(false);
+                    rotateLock.notifyAll();
+                }
+            }
+        });
     }
 
     String savePool(String text) {
@@ -553,7 +564,7 @@ final class EgressManager {
             for (int i=0; i<lines.size(); i++) {
                 if (acceptsCandidate(java.util.Collections.singletonList(lines.get(i)),current)) { next=i; break; }
             }
-            if (next < 0) return "Switch to Direct or WARP before removing the active proxy.";
+            if (next < 0) return "Switch to Direct before removing the active proxy.";
             editor.putInt(KEY_ACTIVE,next);
         }
         editor.commit();
@@ -719,11 +730,12 @@ final class EgressManager {
 
     private synchronized void useDirect() {
         setActive(-1,null);
-        setWarpActive(false);
         proxy.setUpstream(null);
         proxy.requireUpstream(false);
         proxy.drainOld(0);
-        WarpTunnel.get().stop();
+        clearSessionFreeLimits(app);
+        writeProfile(app);
+        refreshBackgroundServiceIfRunning(app);
     }
 
     private void doRotate(Context ctx, Route target, boolean reset, Listener listener) throws Exception {
@@ -734,16 +746,9 @@ final class EgressManager {
             listener.onDone(true,lastStatus());
             return;
         }
-        boolean canWarp = target == Route.WARP;
-        if (canWarp && !WarpTunnel.isSupported(ctx)) {
-            saveStatus("WARP is unavailable on this device.");
-            listener.onDone(false,lastStatus());
-            return;
-        }
-        List<Candidate> candidates = target == Route.POOL ? buildCandidates(ctx,reset,listener)
-                : java.util.Collections.emptyList();
-        if (candidates.isEmpty() && !canWarp) {
-            String message = "No valid proxy exits available. Check your pool entries and save again.";
+        List<Candidate> candidates = buildCandidates(ctx,reset,listener);
+        if (candidates.isEmpty()) {
+            String message = "No valid proxy exits available. Paste proxies or tap Fetch free exits.";
             saveStatus(message);
             listener.onDone(false, message);
             return;
@@ -789,16 +794,12 @@ final class EgressManager {
                         continue;
                     }
                 }
-                if (!reset) {
-                    finishWorkingExit(ctx, candidate.index, activeUrl, activeSpec, activeLabel, false, true, listener);
-                    return;
-                }
                 probeProxy.setUpstream(activeSpec);
                 listener.onProgress("Probing " + activeLabel + " (free usage)…");
                 ProbeResult result = probe(ctx, probeProxy.port(), listener);
                 listener.onProgress(activeLabel + ": " + result.usage.label);
                 if (result.usage == Usage.WORKS) {
-                    finishWorkingExit(ctx, candidate.index, activeUrl, activeSpec, activeLabel, reset, false, listener);
+                    finishWorkingExit(ctx, Route.POOL, candidate.index, activeUrl, activeSpec, activeLabel, reset, false, listener);
                     return;
                 }
                 if (result.usage == Usage.NON_IP) {
@@ -810,85 +811,6 @@ final class EgressManager {
                 if (!result.detail.isEmpty()) lastError = result.detail;
             }
 
-            if (!sawNonIp && canWarp) {
-                Set<String> seenWarpIps = new HashSet<>();
-                String prevWarpIp = warpActive() ? WarpTunnel.lastExitIp(ctx) : "";
-                if (!prevWarpIp.isEmpty()) seenWarpIps.add(prevWarpIp);
-
-                for (int attempt = 1; attempt <= 4; attempt++) {
-                    if (attempt > 1) {
-                        try { Thread.sleep(200L); }
-                        catch (InterruptedException ie) {
-                            Thread.currentThread().interrupt();
-                            break;
-                        }
-                    }
-                    boolean freshReg = (attempt == 2 || attempt == 4);
-                    String warpLabel = "Cloudflare WARP #" + attempt;
-                    lastLabel = warpLabel;
-                    listener.onProgress("Rotating " + warpLabel + "…");
-                    EgressProxy.Upstream warpSpec;
-                    try {
-                        warpSpec = WarpTunnel.get().start(ctx, freshReg, true);
-                    } catch (IOException e) {
-                        lastError = e.getMessage() == null ? e.toString() : e.getMessage();
-                        listener.onProgress(warpLabel + " failed: " + lastError);
-                        if (!freshReg) continue;
-                        break;
-                    }
-                    try {
-                        EgressProxy.testConnect("opencode.ai", 443, warpSpec, CONNECT_CHECK_TIMEOUT_MS);
-                    } catch (IOException e) {
-                        lastError = e.getMessage() == null ? e.toString() : e.getMessage();
-                        listener.onProgress("Skipping " + warpLabel + ": " + lastError);
-                        continue;
-                    }
-                    String[] trace = WarpTunnel.probeTrace(warpSpec);
-                    if (trace == null) {
-                        lastError = "Cloudflare did not confirm an active WARP connection.";
-                        listener.onProgress(lastError);
-                        continue;
-                    }
-                    String exitIp = trace[0];
-                    String exitColo = trace[1];
-                    if (!exitIp.isEmpty()) {
-                        warpLabel = "Cloudflare WARP (" + exitIp + (exitColo.isEmpty() ? "" : " · " + exitColo) + ")";
-                        lastLabel = warpLabel;
-                    }
-                    if (!reset) {
-                        if (!exitIp.isEmpty() && seenWarpIps.contains(exitIp) && attempt < 4) {
-                            listener.onProgress("Same WARP IP " + exitIp + "; trying next endpoint…");
-                            continue;
-                        }
-                        if (!exitIp.isEmpty()) WarpTunnel.saveTrace(ctx, exitIp, exitColo);
-                        finishWorkingExit(ctx, -1, null, warpSpec, warpLabel, false, true, listener);
-                        return;
-                    }
-                    if (!exitIp.isEmpty() && seenWarpIps.contains(exitIp) && attempt < 4) {
-                        listener.onProgress("Skipping already-tried WARP IP " + exitIp + "…");
-                        continue;
-                    }
-                    if (!exitIp.isEmpty()) seenWarpIps.add(exitIp);
-                    probeProxy.setUpstream(warpSpec);
-                    listener.onProgress("Probing " + warpLabel + " (free usage)…");
-                    ProbeResult result = probe(ctx, probeProxy.port(), listener);
-                    listener.onProgress(warpLabel + ": " + result.usage.label);
-                    if (result.usage == Usage.WORKS) {
-                        if (!exitIp.isEmpty()) WarpTunnel.saveTrace(ctx, exitIp, exitColo);
-                        finishWorkingExit(ctx, -1, null, warpSpec, warpLabel, reset, false, listener);
-                        return;
-                    }
-                    if (result.usage == Usage.NON_IP) {
-                        sawNonIp = true;
-                        break;
-                    }
-                    if (result.usage == Usage.QUOTA) anyQuota = true;
-                    else if (result.usage == Usage.IP_BLOCKED) anyIpBlocked = true;
-                    if (!result.detail.isEmpty()) lastError = result.detail;
-                }
-                WarpTunnel.get().stop();
-                if (route() == Route.WARP) proxy.setUpstream(null);
-            }
         } finally {
             probeProxy.stop();
         }
@@ -909,16 +831,15 @@ final class EgressManager {
         listener.onDone(false, message);
     }
 
-    private synchronized void finishWorkingExit(Context ctx, int index, String rawUrl, EgressProxy.Upstream spec,
-                                   String label, boolean reset, boolean fastSwitch, Listener listener) {
+    private synchronized void finishWorkingExit(Context ctx, Route exitRoute, int index, String rawUrl,
+                                   EgressProxy.Upstream spec, String label, boolean reset,
+                                   boolean fastSwitch, Listener listener) {
         proxy.requireUpstream(true);
         setActive(index, rawUrl);
-        setWarpActive(index < 0);
-        if (index >= 0) WarpTunnel.get().stop();
         proxy.setUpstream(spec);
         proxy.drainOld(150);
         String cleared = "";
-        boolean sessionCleared = reset && clearSessionFreeLimits(ctx);
+        boolean sessionCleared = clearSessionFreeLimits(ctx);
         if (reset) {
             try {
                 boolean authCleared = clearFreeSignIn(ctx);

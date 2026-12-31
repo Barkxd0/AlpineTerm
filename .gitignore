@@ -6,7 +6,6 @@
 .env*
 local.properties
 assets/offline/opencode-*.tgz
-native/warpproxy/target/
 .gemini/
 __pycache__/
 /*.apk

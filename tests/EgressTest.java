@@ -42,18 +42,13 @@ public class EgressTest {
     }
 
     public static void main(String[] args) throws Exception {
-        assert WarpTunnel.parseTrace("ip=192.0.2.1\nwarp=off") == null;
-        assert WarpTunnel.parseTrace("ip=192.0.2.1") == null;
-        assert WarpTunnel.parseTrace("ip=192.0.2.1\nwarp=on") != null;
         assert "a+b".equals(EgressProxy.parse("http://me:a+b@localhost:123").pass);
         for(String invalid:new String[]{"http://me:secret@bad host", "http://localhost:0"}) {
             try { EgressProxy.parse(invalid); throw new AssertionError(); }
             catch(java.io.IOException e) { assert !e.getMessage().contains("secret"); }
         }
-        assert EgressManager.Route.saved(-1,false)==EgressManager.Route.DIRECT;
-        assert EgressManager.Route.saved(-1,true)==EgressManager.Route.WARP;
-        assert EgressManager.Route.saved(0,true)==EgressManager.Route.POOL;
-        assert EgressManager.Route.saved(0,false)==EgressManager.Route.POOL;
+        assert EgressManager.Route.saved(-1)==EgressManager.Route.DIRECT;
+        assert EgressManager.Route.saved(0)==EgressManager.Route.POOL;
         localProxy(false);
         localProxy(true);
         // Classification checks (including CSI private sequences like \x1b[?25h).
@@ -139,20 +134,6 @@ public class EgressTest {
             gw.stop();
             echo.close();
         }
-
-        // WARP endpoint rotation, trace parsing, and distinct-IP checks.
-        List<String> eps0 = WarpTunnel.candidateEndpoints("162.159.192.10", 0);
-        List<String> eps1 = WarpTunnel.candidateEndpoints("162.159.192.10", 1);
-        assert eps0.size() >= 10 && !eps0.get(0).equals(eps1.get(0));
-        assert eps0.contains("162.159.192.10:2408") && eps0.contains("162.159.192.10:500");
-
-        String[] trace = WarpTunnel.parseTrace("fl=123f1\nip=104.28.242.145\ncolo=SIN\nwarp=plus\n");
-        assert trace != null && "104.28.242.145".equals(trace[0]) && "SIN".equals(trace[1]);
-        assert WarpTunnel.parseTrace("colo=SIN\n") == null;
-
-        assert WarpTunnel.isDistinctExitIp("", "104.28.242.145");
-        assert !WarpTunnel.isDistinctExitIp("104.28.242.145", "104.28.242.145");
-        assert WarpTunnel.isDistinctExitIp("104.28.242.145", "104.28.210.145");
 
         // Bare host:port normalization and http:// -> socks5:// fallback helpers.
         EgressProxy.Upstream bareSocks = EgressProxy.parse("145.220.227.25:1080");

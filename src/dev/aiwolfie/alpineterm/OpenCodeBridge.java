@@ -164,7 +164,6 @@ final class OpenCodeBridge {
         if (p != null) {
             try { p.destroy(); } catch (Exception ignored) {}
         }
-        WarpTunnel.get().stop();
     }
 
     /** Stops the OpenCode background server cleanly off the UI thread. */
@@ -224,8 +223,8 @@ final class OpenCodeBridge {
             OpenCodePatch.migrateOnAppUpdate(app);
             boolean applied = OpenCodePatch.isApplied(app);
             EgressManager egress = EgressManager.get(app);
-            if (applied || egress.autoEgress() || egress.warpActive()
-                    || !EgressManager.poolLines(app).isEmpty() || EgressManager.hasProfile(app)) {
+            if (applied || egress.autoEgress() || !EgressManager.poolLines(app).isEmpty()
+                    || EgressManager.hasProfile(app)) {
                 egress.prepare();
                 egress.writeProfile(app);
                 egress.startWatcher(app);

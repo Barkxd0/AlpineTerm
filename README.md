@@ -1,36 +1,41 @@
 # Alpine Terminal
 
-Run Alpine Linux on **ARM64 Android 9+** without root. The terminal works offline. Optional OpenCode chat lets you work with AI in your project folder.
+Offline-capable Alpine Linux 3.25.1 environment and OpenCode AI workspace for **ARM64 Android 9+**, with no root required.
 
-**[Download v0.5-beta APK](https://github.com/Barkxd0/AlpineTerm/releases/download/v0.5-beta/AlpineTerm-v0.5-beta.apk)** · [Release notes and checksums](https://github.com/Barkxd0/AlpineTerm/releases/tag/v0.5-beta)
+**[Download v1.0 APK](https://github.com/Barkxd0/AlpineTerm/releases/download/v1.0/AlpineTerm-v1.0.apk)** · [Release notes and checksums](https://github.com/Barkxd0/AlpineTerm/releases/tag/v1.0)
 
-![Alpine Terminal on Android showing OpenCode chat, the terminal, package store, themes, chat settings and app settings](docs/Alpine-Terminal-Gallery.png)
+![Alpine Terminal on Android showing OpenCode chat, terminal, package store, themes, chat settings and app settings](docs/Alpine-Terminal-Gallery.png)
 
-## Get started
+## Highlights
 
-Open the APK and tap **Install**. The first time you open Alpine Terminal, it unpacks Alpine Linux. When the shell prompt appears, you’re ready to go.
+- **Alpine Linux shell** — Full ARM64 userspace rootfs (`PRoot`) with offline `fastfetch`, `hwdata-pci`, `libgcc`, and `libstdc++`, plus `apk` package management when online.
+- **OpenCode AI chat** — Streamed responses without flickering, full inline replies, virtualized full-output viewer (`Wrap: ON/OFF`), tool activity timeline, prompt editing, conversation branching, bookmarks, markdown copy, voice dictation/chat, and multi-project workspaces.
+- **Built-in developer tools** — Integrated `alpine-bridge` & Analyzer MCP tools (`analyzer_dex`, `analyzer_anticheat`, ELF/JNI inspection, `dump.cs` xrefs/offsets, live `proc_info`/`maps_check`/`dumpsys`), customizable 47-server MCP catalog, REA desktop/mobile integration, and an interactive floating **Virtual screen** overlay.
+- **Unified adaptive UI** — Smooth transitions, 17 color themes (including AMOLED and automatic day/night), custom chat toolbar, split-screen tablet layout, and built-in **Proxy pool** + **Fetch free exits** egress routing for OpenCode.
+- **In-app updates** — Open **Settings → Check for updates** inside the app to download and install new releases with SHA-256 verification.
 
-To check your Alpine version, run `cat /etc/alpine-release`. To install Bash and Git, connect to the internet and run `apk update && apk add bash git`.
+## Quick start
 
-For updates, open **Settings → Check for updates**. Save your work before tapping **Install**. Uninstalling the app or clearing its data erases private files and chats.
-
-## OpenCode
-
-Tap the **OpenCode** icon to install it. Choose a project folder and a model, then type your first message. Some providers require an API key.
-
-- **Permissions** — Tap **Approvals** beside **Build** to choose which actions need your permission.
-- **Bookmarks** — Long-press a message and tap **Bookmark message**. Open **Search chat → Saved** to find it again. Use **Code** or **Links** to filter the conversation. **Copy** collects matching messages as Markdown, oldest first.
-- **Voice** — Tap the microphone to dictate a draft or hold it for voice chat. Android needs microphone access and a speech recognition service.
-- **Projects** — Open **Workspace** to see tasks, queued messages and project memory.
-- **Instructions** — Go to **Settings → Global Context** to write instructions or import a Markdown file. The app saves a local copy. Enabled instructions go to your model across projects, including queued tasks. Leave out passwords and API keys.
-- **Files** — Save your work in `/mnt/output`. Open **Settings → Project storage** to find the folder on Android.
+1. Install **AlpineTerm-v1.0.apk** on an ARM64 Android 9+ device.
+2. Launch the app to unpack the bundled Alpine minirootfs into private app storage.
+3. Open **Chat** to install OpenCode, pick a project directory and model, or stay in the terminal for local Linux tooling.
+4. Save exported artifacts under `/mnt/output` (accessible from Android via **Settings → Project storage**).
 
 ## Build from source
 
-On Linux, install JDK 17, zip, Android SDK platform 35, Build Tools 34.0.0 and 36.0.0, and NDK 28.2.13676358. Set `ANDROID_HOME`, put `aapt2` on your `PATH`, then run `bash build.sh`.
+Requirements on Linux: JDK 11+, `zip`, Android SDK platform 35, Build Tools `34.0.0` & `36.0.0`, and NDK `28.2.13676358` with `ANDROID_HOME` exported and `aapt2` on `PATH`.
 
-The build uses a local signing key in `~/.android`. Keep it private and reuse it for updates.
+```bash
+bash build.sh
+bash tests/check.sh
+```
+
+`build.sh` signs the APK with `~/.android/alpine-terminal.jks`. Keep the same keystore across updates.
 
 ## Credits
 
-Alpine Terminal is licensed under GPL-3.0-only. See [third-party notices](NOTICE.md). Chat scrolling, recovery and activity grouping draw on [AntiGem’s chat UI](https://github.com/antigem/antigem/tree/8ff55c74436c7317a02f63152827676609025b63/app/src/main/java/ai/antigem/ui/chat) and [OpenCode backend](https://github.com/antigem/antigem/blob/8ff55c74436c7317a02f63152827676609025b63/app/src/main/java/ai/antigem/data/agent/opencode/OpenCodeChatBackend.kt).
+Alpine Terminal is licensed under **GPL-3.0-only**. See [third-party notices](NOTICE.md) for full license texts (`assets/notices/`).
+
+- **Terminal emulation & runtime**: [Termux](https://github.com/termux/termux-app) (`terminal-emulator` & `terminal-view` v0.118.3), PRoot, `libtalloc`, `libandroid-shmem`, and [Alpine Linux](https://alpinelinux.org/).
+- **Chat UI & OpenCode architecture**: adapted from [AntiGem](https://github.com/antigem/antigem/tree/8ff55c74436c7317a02f63152827676609025b63/app/src/main/java/ai/antigem/ui/chat) and its [OpenCode backend](https://github.com/antigem/antigem/blob/8ff55c74436c7317a02f63152827676609025b63/app/src/main/java/ai/antigem/data/agent/opencode/OpenCodeChatBackend.kt).
+- **AI runtime & proxy feeds**: [OpenCode](https://opencode.ai/), [`monosans/proxy-list`](https://github.com/monosans/proxy-list), [`proxifly/free-proxy-list`](https://github.com/proxifly/free-proxy-list), and DejaVu fonts.

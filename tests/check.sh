@@ -25,7 +25,7 @@ python3 tests/network.py
 python3 tests/components.py
 aapt2 compile --no-crunch --dir res -o "$out/res.zip"
 aapt2 link --java "$out" -o "$out/test.apk" --manifest AndroidManifest.xml -I "$sdk" "$out/res.zip"
-cases=(Conversation SettingsSearch GlobalRules UpdatePolicy ModelDiscovery BubbleWidth RunIndex ContextDigest ChatTimeline ChatTail ChatHealth ChatRetry ServiceLaunch ReplyDispatch DrawerSize ChatHistory SessionIndex ChatTheme SelectionTap ReplyState ChatChanges ReplyBlocks FileType LocalFiles OutputFolder PhoneType InstallMeter Workspace)
+cases=(NetworkStatus Conversation SettingsSearch GlobalRules UpdatePolicy ModelDiscovery BubbleWidth RunIndex ContextDigest ChatTimeline ChatTail ChatHealth ChatRetry ServiceLaunch ReplyDispatch DrawerSize ChatHistory SessionIndex ChatTheme SelectionTap ReplyState ChatChanges ReplyBlocks FileType LocalFiles OutputFolder PhoneType InstallMeter Workspace)
 files=("$src/Approvals.java" "$src/SetupProgress.java")
 for name in "${cases[@]}"; do
     files+=("$src/${name/ChatRetry/ChatRunner}.java" "tests/${name}Test.java")
