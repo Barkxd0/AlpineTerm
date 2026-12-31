@@ -1,25 +1,11 @@
-### Chat
-- Smooth, flicker-free streaming.
-- Edit and resend previous messages.
-- Branch conversations from any message.
-- Search inside conversations.
-- Swipe to reply and long-press actions.
-- Live context usage with automatic compression.
-- Recover interrupted responses.
+## What’s new
 
-### Design & layout
-- Unified design across every screen.
-- Consistent icons, typography and spacing.
-- Adaptive tablet split-screen layout.
-- Improved light and AMOLED themes.
-- Smooth transitions and subtle animations.
-- Customizable chat toolbar.
-- Better loading, empty and error screens.
+- Bookmark useful replies and filter chat history by code, links or saved messages.
+- Edit a prompt or branch a conversation without losing the original chat.
+- Copy matching messages as Markdown.
+- The chat toolbar now fits on one row on smaller phones.
+- OpenCode remembers your pinned model after an update.
 
-## Install or update
-
-Already using Alpine Terminal? Open **Settings → Check for updates**, tap **Download**, then **Install**.
-
-For a first install, [download the APK](https://github.com/Barkxd0/AlpineTerm/releases/download/v0.5-beta/AlpineTerm-v0.5-beta.apk) and open it on an ARM64 phone or tablet running Android 9 or later.
+[Download APK](https://github.com/Barkxd0/AlpineTerm/releases/download/v0.5-beta/AlpineTerm-v0.5-beta.apk)
 
 <!-- Android version code 5 -->

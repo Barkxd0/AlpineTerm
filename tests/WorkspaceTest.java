@@ -38,6 +38,29 @@ public class WorkspaceTest {
             assert issues.contains("Log line 2") && issues.indexOf("unused")==issues.lastIndexOf("unused");
             assert Workspace.diagnose(project,"","done").contains("unconfirmed");
             reject(()->Workspace.diagnose(project,"outside/file",""));
+            StringBuilder noisy=new StringBuilder();
+            for(int i=0;i<50;i++) noisy.append("warning: unused ").append(i).append('\n');
+            noisy.append("\033[31merror: missing dependency\033[0m\nerror: missing dependency");
+            String report=Workspace.diagnose(project,"",noisy.toString());
+            assert report.startsWith("Log line 51 · error: missing dependency");
+            assert report.lines().count()==30 && report.indexOf("dependency")==report.lastIndexOf("dependency");
+            assert Workspace.diagnose(project,"","warning: unused").contains("exit code");
+            reject(()->Workspace.diagnose(project,"","x".repeat(2097153)));
+            Path demo=Files.createDirectory(tmp.resolve("demo"));
+            assert Workspace.buildPlan(demo).contains("workspace_index");
+            Files.createSymbolicLink(demo.resolve("gradlew"),source);
+            assert !Workspace.buildPlan(demo).contains("gradlew");
+            Files.delete(demo.resolve("gradlew"));
+            for(String f:new String[]{"gradlew","AGENTS.md","pnpm-lock.yaml","package.json","build.sh","tests/check.sh","app/src/main/AndroidManifest.xml"}) {
+                Files.createDirectories(demo.resolve(f).getParent());
+                Files.writeString(demo.resolve(f),"private body");
+            }
+            String plan=Workspace.buildPlan(demo);
+            for(String expected:new String[]{"sh gradlew","assembleDebug","pnpm run","bash tests/check.sh","bash build.sh","AGENTS.md"})
+                assert plan.contains(expected):plan;
+            assert !plan.contains("private body");
+            Files.createFile(demo.resolve("yarn.lock"));
+            assert !Workspace.buildPlan(demo).contains("pnpm run");
             ws.memory(state,"append","use Java");
             assert new Workspace().memory(state,"read","").contains("use Java");
             assert !ws.memory(tmp.resolve("other"),"read","").contains("use Java");

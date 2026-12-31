@@ -2,6 +2,9 @@ package dev.aiwolfie.alpineterm;
 
 public final class ReplyStateTest {
     public static void main(String[] args) {
+        assert ReplyState.freeLimit("{\"type\":\"FreeUsageLimitError\"}");
+        assert ReplyState.freeLimit("Free usage limit reached.");
+        assert !ReplyState.freeLimit("Network timeout");
         assert ReplyState.openFence("~~~~java\nclass A {}\n~~~");
         assert !ReplyState.openFence("~~~~java\nclass A {}\n~~~~");
         assert ReplyState.openFence("````md\n```java\n```");

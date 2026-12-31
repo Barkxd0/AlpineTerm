@@ -35,7 +35,7 @@ public final class StoreActivity extends Activity {
         "Reverse engineering framework, disassembler & binary analyzer",
         "Dynamic instrumentation CLI (frida, frida-ps, frida-trace) via pip",
         "Decode & rebuild Android APKs + smali via OpenJDK 17",
-        "REA Reverse Engineering CLI & MCP server (adds 'rea' to OpenCode MCP)",
+        "REA setup and OpenCode permissions",
         "GNU debugger",
         "ELF utilities (objdump, readelf, strings, nm)",
         "Java 17 headless runtime (needed for apktool)",
@@ -84,8 +84,7 @@ public final class StoreActivity extends Activity {
         LinearLayout root = AlpineUi.readingColumn(this, 840, 12);
         root.setBackgroundColor(BG);root.setPadding(dp(12),dp(6),dp(12),0);setContentView(root);
         LinearLayout bar=row();root.addView(bar,-1,dp(54));
-        TextView back=label("",14,BLUE);Controls.back(back);back.setOnClickListener(v->onBackPressed());
-        bar.addView(back,dp(48),-1);
+        Controls.addBack(this,bar);
         TextView title=label("Package store",19,INK);
         PhoneUi.bold(title);
         title.setSingleLine();
@@ -284,20 +283,20 @@ public final class StoreActivity extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
     private void confirmPreset(String pkg){
+        if ("rea-agents".equals(pkg)) { ReaSettingsActivity.open(this); return; }
         String title="re-preset-all".equals(pkg)?"Install RE Stack (radare2 + frida-tools + apktool)?":"Setup "+pkg+"?";
         String msg="re-preset-all".equals(pkg)?
             "Installs radare2, binutils, gdb, Python3/pip + frida-tools, and OpenJDK17 + apktool JAR inside Alpine.":
             "frida-tools".equals(pkg)?"Installs Python3/pip/build-base and pip package `frida-tools`.":
-            "apktool".equals(pkg)?"Installs OpenJDK17 headless + curl and fetches latest Apktool JAR to /usr/local/bin/apktool.":
-            "Installs Node.js/npm + `rea-agents` CLI and registers the `rea` MCP server in OpenCode.";
+            "Installs OpenJDK 17 and Apktool inside Alpine.";
         new AlertDialog.Builder(this).setTitle(title).setMessage(msg)
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Install",(d,w)->runPreset(pkg)).show();
     }
-    private static String presetScript(String id){
+    static String presetScript(String id){
         String apktoolStep="mkdir -p /usr/local/bin && url=$(curl -fsSL https://api.github.com/repos/iBotPeaches/Apktool/releases/latest "
                 + "| grep -Eo '\"browser_download_url\":[[:space:]]*\"[^\"]+apktool[^\"]*\\.jar\"' | head -n 1 | cut -d'\"' -f4) "
-                + "&& test -n \"$url\" && curl -fsSL \"$url\" -o /usr/local/bin/apktool.jar "
+                + "&& test -n \"$url\" && echo '@stage Downloading Apktool' && curl -fL --progress-bar \"$url\" -o /usr/local/bin/apktool.jar && echo '@stage Checking Apktool' "
                 + "&& printf '#!/bin/sh\\nexec java -jar /usr/local/bin/apktool.jar \"$@\"\\n' > /usr/local/bin/apktool "
                 + "&& chmod +x /usr/local/bin/apktool && apktool --version";
         String fridaStep="python3 -m pip install --break-system-packages --upgrade frida-tools && frida --version";
@@ -306,8 +305,6 @@ public final class StoreActivity extends Activity {
                 return "set -e; /bin/sh /opt/alpine-online/apk-online --progress-fd 2 add openjdk17-jre-headless curl; " + apktoolStep;
             case "frida-tools":
                 return "set -e; /bin/sh /opt/alpine-online/apk-online --progress-fd 2 add python3 py3-pip python3-dev build-base; " + fridaStep;
-            case "rea-agents":
-                return "set -e; /bin/sh /opt/alpine-online/apk-online --progress-fd 2 add nodejs npm git python3; npm install -g rea-agents && rea --version";
             default:
                 return "set -e; /bin/sh /opt/alpine-online/apk-online --progress-fd 2 add radare2 binutils gdb python3 py3-pip python3-dev build-base openjdk17-jre-headless curl; "
                         + apktoolStep + "; " + fridaStep;
@@ -333,9 +330,6 @@ public final class StoreActivity extends Activity {
                     }
                 }
                 int result=child.waitFor();
-                if(result==0&&"rea-agents".equals(id)){
-                    AlpineMcpServer.saveCustomServer(getApplicationContext(),"rea",false,"rea --mcp");
-                }
                 ui(()->{
                     terminal.end(result);finishTask();
                     if(result!=0){error(out.toString());load();}

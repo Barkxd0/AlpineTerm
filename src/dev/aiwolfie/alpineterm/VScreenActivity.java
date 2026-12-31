@@ -101,12 +101,9 @@ public final class VScreenActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setBackgroundColor(PANEL);
         header.setPadding(dp(6), dp(4), dp(12), dp(4));
-        root.addView(header, -1, dp(54));
+        root.addView(header, -1, dp(56));
 
-        TextView close = label("", 14, BLUE);
-        Controls.back(close);
-        close.setOnClickListener(v -> finish());
-        header.addView(close, dp(48), -1);
+        Controls.addBack(this,header);
 
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);

@@ -114,21 +114,76 @@ final class Workspace {
                 +(result.length()>=16000?" · results capped":"")+"\n"+result;
     }
 
+    private static boolean has(Path root,String relative) {
+        try { return Files.isRegularFile(resolve(root,relative),NOFOLLOW_LINKS); }
+        catch(IOException ignored) { return false; }
+    }
+
+    // Only probe known filenames. Never source a script or echo its body into instructions.
+    static String buildPlan(Path root) throws IOException {
+        if(!Files.isDirectory(root,NOFOLLOW_LINKS)) throw new IOException("Project unavailable");
+        List<String> steps=new ArrayList<>();
+        if(has(root,"tests/check.sh")) steps.add("Project checks: inspect tests/check.sh, then bash tests/check.sh");
+        if(has(root,"build.sh")) steps.add("Project build: inspect build.sh, then bash build.sh");
+        if(has(root,"gradlew") || has(root,"build.gradle") || has(root,"build.gradle.kts")
+                || has(root,"settings.gradle") || has(root,"settings.gradle.kts")) {
+            String gradle=has(root,"gradlew")?"sh gradlew":"gradle";
+            boolean android=has(root,"app/src/main/AndroidManifest.xml") || has(root,"src/main/AndroidManifest.xml");
+            steps.add("Gradle: "+gradle+" tasks --all. Confirm available tasks before "+
+                    gradle+(android?" testDebugUnitTest assembleDebug (requires Android SDK)":" check build"));
+        }
+        if(has(root,"pom.xml")) steps.add("Maven: "+(has(root,"mvnw")?"sh mvnw":"mvn")+" verify");
+        if(has(root,"package.json")) {
+            List<String> managers=new ArrayList<>();
+            if(has(root,"pnpm-lock.yaml")) managers.add("pnpm");
+            if(has(root,"package-lock.json") || has(root,"npm-shrinkwrap.json")) managers.add("npm");
+            if(has(root,"yarn.lock")) managers.add("yarn");
+            if(has(root,"bun.lock") || has(root,"bun.lockb")) managers.add("bun");
+            String manager=managers.size()==1?managers.get(0):null;
+            steps.add("Node: "+(manager==null?"Check packageManager in package.json before choosing a runner. Lockfile matches "+managers:
+                    "Lockfile suggests "+manager+". Use "+manager+" run <script>")+
+                    ". Inspect scripts in package.json for lint, typecheck, test and build. Only run defined scripts.");
+        }
+        if(has(root,"Cargo.toml")) steps.add("Rust: cargo check, then cargo test");
+        if(has(root,"go.mod")) steps.add("Go: go test ./... and go build ./...");
+        if(has(root,"pyproject.toml") || has(root,"requirements.txt") || has(root,"setup.py") || has(root,"pytest.ini"))
+            steps.add("Python: inspect test configuration. If pytest is configured, use python3 -m pytest");
+        if(has(root,"CMakeLists.txt")) steps.add("CMake: cmake -S . -B build, then cmake --build build");
+        else if(has(root,"Makefile")) steps.add("Make: inspect Makefile for build and test targets");
+        if(steps.isEmpty()) steps.add("No recognized build entry point here. Use workspace_index to locate a module or project instructions.");
+        StringBuilder plan=new StringBuilder("Candidates only. Nothing was executed. Review project scripts and respect approvals.\n");
+        for(String file:new String[]{"AGENTS.md","README.md","CONTRIBUTING.md"})
+            if(has(root,file)) plan.append("Read ").append(file).append(" for project conventions.\n");
+        return plan.append(String.join("\n",steps)).toString();
+    }
+
+    private static final Pattern ANSI=Pattern.compile("\u001b\\[[0-9;]*m");
+    private static final Pattern WARNING=Pattern.compile("(?i)^(w: |.*\\bwarning\\b)");
     static String diagnose(Path root,String file,String log) throws IOException {
         if(!file.isEmpty()) log=new String(read(resolve(root,file),2*MB),UTF_8);
+        if(log.length()>2*MB) throw new IOException("Build log too long. Send the failing section.");
         if(log.trim().isEmpty()) throw new IOException("Provide build output or a relative build log path");
-        Set<String> issues=new LinkedHashSet<>();
-        StringBuilder result=new StringBuilder();
+        Map<String,Integer> errors=new LinkedHashMap<>(), warnings=new LinkedHashMap<>();
         BufferedReader lines=new BufferedReader(new StringReader(log));
         int number=0;
         for(String line;(line=lines.readLine())!=null;) {
             number++;
-            String s=line.substring(0,Math.min(500,line.length())).trim();
-            if(!ISSUE.matcher(s).find() || !issues.add(s)) continue;
-            result.append("Log line ").append(number).append(" · ").append(s).append('\n');
-            if(issues.size()>=30) break;
+            String s=ANSI.matcher(line.substring(0,Math.min(600,line.length()))).replaceAll("").trim();
+            if(!ISSUE.matcher(s).find()) continue;
+            Map<String,Integer> bucket=WARNING.matcher(s).find()?warnings:errors;
+            if(bucket.size()<30) bucket.putIfAbsent(s,number);
+            if(errors.size()==30) break;
         }
-        return issues.isEmpty()?"No recognized diagnostics. Build success is unconfirmed.":result.toString();
+        StringBuilder result=new StringBuilder();
+        int count=0;
+        for(Map<String,Integer> group:Arrays.asList(errors,warnings))
+            for(Map.Entry<String,Integer> issue:group.entrySet()) {
+                if(count++>=30) break;
+                result.append("Log line ").append(issue.getValue()).append(" · ").append(issue.getKey()).append('\n');
+            }
+        if(result.length()==0) return "No recognized diagnostics. Build success is unconfirmed.";
+        if(errors.isEmpty()) result.append("Only warnings recognized. Check the exit code before claiming success.");
+        return result.toString();
     }
 
     synchronized String memory(Path state,String action,String text) throws IOException {

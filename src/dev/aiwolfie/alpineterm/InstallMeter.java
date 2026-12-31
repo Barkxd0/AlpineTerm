@@ -8,9 +8,13 @@ final class InstallMeter {
     private static final Pattern LINE=Pattern.compile("^[#O=\\-\\s]*(\\d{1,3}(?:\\.\\d+)?)%$");
 
     static int percent(String line) {
+        return (int) percentage(line);
+    }
+
+    static double percentage(String line) {
         Matcher match=LINE.matcher(line);
         if(!match.matches()) return -1;
-        float value=Float.parseFloat(match.group(1));
-        return value>100 ? -1 : (int)value;
+        double value=Double.parseDouble(match.group(1));
+        return value>100 ? -1 : value;
     }
 }

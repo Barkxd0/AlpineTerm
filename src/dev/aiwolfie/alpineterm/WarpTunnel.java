@@ -201,6 +201,7 @@ final class WarpTunnel {
         if (traceBody == null || traceBody.isEmpty()) return null;
         String ip = "";
         String colo = "";
+        boolean verified = false;
         for (String line : traceBody.split("\\r?\\n")) {
             int eq = line.indexOf('=');
             if (eq <= 0) continue;
@@ -208,8 +209,9 @@ final class WarpTunnel {
             String v = line.substring(eq + 1).trim();
             if ("ip".equals(k)) ip = v;
             else if ("colo".equals(k)) colo = v;
+            else if ("warp".equals(k)) verified = "on".equals(v) || "plus".equals(v);
         }
-        return ip.isEmpty() ? null : new String[]{ip, colo};
+        return !verified || ip.isEmpty() ? null : new String[]{ip, colo};
     }
 
     static boolean isDistinctExitIp(String prevIp, String nextIp) {

@@ -34,6 +34,14 @@ public final class ChatThemeTest {
                     assert contrast(c.muted,bg)>=4.5 : theme+" menu detail";
                     assert contrast(c.accent,bg)>=4.5 : theme+" menu selection";
                 }
+                java.util.Set<Integer> inks=new java.util.HashSet<>();
+                for(ChatTheme.Chip chip:ChatTheme.Chip.values()){
+                    int ink=chip.ink(light);
+                    assert inks.add(ink):"Repeated toolbar color";
+                    assert contrast(ink,chip.fill(light))>=4.5:chip+" toolbar "+light;
+                    assert contrast(ink,c.row)>=4.5:chip+" menu "+theme;
+                    assert contrast(ink,ChatTheme.mix(c.row,ink,.10f))>=4.5:chip+" selection "+theme;
+                }
                 checked++;
             }
         }

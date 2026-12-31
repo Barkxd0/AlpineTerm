@@ -7,6 +7,30 @@ final class ReplyBlocks {
     private int codeStart = -1;
     private String language;
 
+    // Compact web output for display only. Leave commands and copied text untouched.
+    static String compactToolPreview(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        boolean gap = false;
+        for (int start = 0; start < text.length();) {
+            int end = text.indexOf('\n', start);
+            if (end < 0) end = text.length();
+            int last = end;
+            while (last > start) {
+                char c = text.charAt(last - 1);
+                if (!Character.isWhitespace(c) && !Character.isSpaceChar(c) && c != '\u200b') break;
+                last--;
+            }
+            if (last == start) gap = true;
+            else {
+                if (out.length() > 0) out.append(gap ? "\n\n" : "\n");
+                out.append(text, start, last);
+                gap = false;
+            }
+            start = end + 1;
+        }
+        return out.toString();
+    }
+
     interface Sink {
         void prose(String text);
         void code(String language, String text);

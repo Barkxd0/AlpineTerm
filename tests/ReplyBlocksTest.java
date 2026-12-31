@@ -36,6 +36,11 @@ public final class ReplyBlocksTest {
         assert complete.parts.equals(Arrays.asList("text:Example","python:"+code));
         ReplyBlocks.render("```\n```",complete=new Collector());
         assert complete.parts.equals(Collections.singletonList(":"));
-        System.out.println("15 stream and code block checks passed");
+        String fetch = "HTTP 200\r\n" + " \t\u00a0\u200b\r\n".repeat(100) + "  Result\n\n\n  Link\n";
+        assert ReplyBlocks.compactToolPreview(fetch).equals("HTTP 200\n\n  Result\n\n  Link");
+        assert ReplyBlocks.compactToolPreview("\n \n\t").isEmpty();
+        assert ReplyBlocks.compactToolPreview("first\n    second").equals("first\n    second");
+        assert ReplyBlocks.compactToolPreview("x".repeat(6000)).length() == 6000;
+        System.out.println("Stream, code block and compact tool preview checks passed");
     }
 }

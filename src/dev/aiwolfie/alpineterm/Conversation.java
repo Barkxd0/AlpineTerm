@@ -4,6 +4,42 @@ import java.util.Locale;
 
 final class Conversation {
     static boolean message(String role){return "user".equals(role)||"reply".equals(role);}
+    enum Filter {
+        ALL("All"), SAVED("Saved"), CODE("Code"), LINKS("Links");
+        final String label;
+        Filter(String label){this.label=label;}
+        boolean accepts(String body,boolean saved){
+            switch(this){
+                case SAVED: return saved;
+                case CODE: return body.contains("```") || body.contains("~~~");
+                case LINKS: return LINK.matcher(body).find();
+                default: return true;
+            }
+        }
+    }
+    private static final java.util.regex.Pattern LINK=java.util.regex.Pattern.compile("(?i)https?://[^\\s<>]+");
+    // Keep only a fingerprint in preferences. Count repeated messages from the start.
+    static String fingerprint(String role,String body){
+        try {
+            java.security.MessageDigest hash=java.security.MessageDigest.getInstance("SHA-256");
+            hash.update(role.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            hash.update((byte)0);
+            return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+                    hash.digest(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
+    static String bookmark(String fingerprint,java.util.Map<String,Integer> counts){
+        int n=counts.getOrDefault(fingerprint,0);
+        counts.put(fingerprint,n+1);
+        return fingerprint+"."+n;
+    }
+    static boolean appendMarkdown(StringBuilder out,String role,String body){
+        if(!message(role))return true;
+        if(body.length()>200000-out.length()-24)return false;
+        if(out.length()>0)out.append("\n\n");
+        out.append("user".equals(role)?"## You\n\n":"## Assistant\n\n").append(body);
+        return true;
+    }
     static boolean swipe(float start,float dx,float dy){
         return start>28 && dx>=60 && dx>2.5*Math.abs(dy);
     }

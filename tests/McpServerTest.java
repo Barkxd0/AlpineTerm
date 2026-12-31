@@ -58,7 +58,7 @@ public class McpServerTest {
         }
         assert McpRepoManager.builtinCatalog().size() == 47;
         assert "context7".equals(McpRepoManager.builtinCatalog().get(0).id);
-        assert AlpineMcpServer.TOOL_COUNT == 29;
+        assert AlpineMcpServer.TOOL_COUNT == 30;
         assert AlpineMcpServer.ANALYZER_TOOL_COUNT == 5;
         java.util.List<String> urls = McpRepoManager.candidateUrls("https://github.com/example/mcp-repo");
         assert urls.contains("https://raw.githubusercontent.com/example/mcp-repo/HEAD/mcp-servers.json");

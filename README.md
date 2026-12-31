@@ -19,6 +19,7 @@ For updates, open **Settings → Check for updates**. Save your work before tapp
 Tap the **OpenCode** icon to install it. Choose a project folder and a model, then type your first message. Some providers require an API key.
 
 - **Permissions** — Tap **Approvals** beside **Build** to choose which actions need your permission.
+- **Bookmarks** — Long-press a message and tap **Bookmark message**. Open **Search chat → Saved** to find it again. Use **Code** or **Links** to filter the conversation. **Copy** collects matching messages as Markdown, oldest first.
 - **Voice** — Tap the microphone to dictate a draft or hold it for voice chat. Android needs microphone access and a speech recognition service.
 - **Projects** — Open **Workspace** to see tasks, queued messages and project memory.
 - **Instructions** — Go to **Settings → Global Context** to write instructions or import a Markdown file. The app saves a local copy. Enabled instructions go to your model across projects, including queued tasks. Leave out passwords and API keys.

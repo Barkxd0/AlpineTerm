@@ -40,6 +40,29 @@ public final class SettingsActivity extends Activity {
     private TextView vscreenBadge, vscreenDot;
     private TextView mcpBadge, mcpDot;
     private TextView sizeReadout;
+    private TextView[] contextRow,reaRow;
+    private final Runnable reaTick=()->{
+        if(ReaSettingsActivity.activeStage()==null)refreshServers();
+        else showReaStatus();
+    };
+    private boolean reaEnabled;
+    private void showReaStatus(){
+        TextView label=reaRow[1];
+        label.removeCallbacks(reaTick);
+        String progress=ReaSettingsActivity.activeStage();
+        if(progress!=null){
+            if(!progress.contentEquals(label.getText()))setStatus(reaRow[0],label,progress,BLUE,true);
+            label.postDelayed(reaTick,750);
+        }else{
+            setStatus(reaRow[0],label,reaEnabled?"Enabled in OpenCode":"Setup and inspection tools",
+                    reaEnabled?GREEN:MUTED,reaEnabled);
+        }
+    }
+    private final ServerStatus servers=new ServerStatus();
+    private android.widget.EditText search;
+    private ScrollView scroll;
+    private int previousScroll;
+    private final java.util.Map<View,String> titles=new java.util.HashMap<>();
 
     static void open(Activity activity) {
         activity.startActivity(new Intent(activity, SettingsActivity.class));
@@ -144,6 +167,7 @@ public final class SettingsActivity extends Activity {
         chevron.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
         row.addView(chevron, dp(18), dp(18));
 
+        titles.put(row,title);
         group.addView(row, -1, -2);
         return new TextView[]{dot, status};
     }
@@ -166,10 +190,15 @@ public final class SettingsActivity extends Activity {
 
         Switch sw = new Switch(this);
         AlpineUi.styleSwitch(sw);
+        sw.setContentDescription(title);
+        row.setBackground(rowRipple());
+        row.setOnClickListener(v->sw.performClick());
+        row.setFocusable(true);
         sw.setChecked(prefs.getBoolean(key, def));
         sw.setOnCheckedChangeListener((b, checked) -> prefs.edit().putBoolean(key, checked).apply());
         row.addView(sw, -2, -2);
 
+        titles.put(row,title);
         group.addView(row, -1, -2);
     }
 
@@ -181,6 +210,8 @@ public final class SettingsActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
+        root.setFocusableInTouchMode(true);
+        root.requestFocus();
         setContentView(root);
 
         LinearLayout bar = new LinearLayout(this);
@@ -189,10 +220,7 @@ public final class SettingsActivity extends Activity {
         bar.setPadding(dp(6), dp(4), dp(14), dp(4));
         root.addView(bar, -1, dp(56));
 
-        TextView back = PhoneUi.regular(new TextView(this));
-        Controls.back(back);
-        back.setOnClickListener(v -> finish());
-        bar.addView(back, dp(48), -1);
+        Controls.addBack(this,bar);
 
         TextView title = PhoneUi.regular(new TextView(this));
         title.setText("Settings");
@@ -202,44 +230,49 @@ public final class SettingsActivity extends Activity {
         title.setPadding(dp(6), 0, 0, 0);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
 
-        TextView done = PhoneUi.regular(new TextView(this));
-        done.setText("Done");
-        PhoneUi.size(done,14);
-        done.setTextColor(BLUE);
-        PhoneUi.bold(done);
-        done.setPadding(dp(12), dp(8), dp(8), dp(8));
-        done.setClickable(true);
-        done.setOnClickListener(v -> finish());
-        if(!PhoneUi.phone(this)) bar.addView(done, -2, -2);
+        TextView version=AlpineUi.label(this,"v"+Recovery.installedVersion(this),12,BLUE);
+        version.setBackground(roundShape(0xff18353a,0,12));
+        version.setPadding(dp(10),dp(5),dp(10),dp(5));
+        bar.addView(version,-2,-2);
+        LinearLayout top=AlpineUi.readingColumn(this,680,14);
+        top.setPadding(dp(14),dp(10),dp(14),dp(2));
+        root.addView(top,-1,-2);
+        LinearLayout field=new LinearLayout(this);
+        field.setGravity(Gravity.CENTER_VERTICAL);
+        field.setBackground(roundShape(AlpineUi.SURFACE,BORDER,15));
+        field.setPadding(dp(14),0,0,0);
+        android.widget.ImageView glass=new android.widget.ImageView(this);
+        glass.setImageResource(R.drawable.ui_search);
+        glass.setColorFilter(MUTED);
+        field.addView(glass,dp(20),dp(20));
+        search=PhoneUi.regular(new android.widget.EditText(this));
+        search.setSingleLine(true);
+        search.setHint("Search settings");
+        search.setTextColor(INK);
+        search.setHintTextColor(MUTED);
+        search.setBackground(null);
+        search.setPadding(dp(10),dp(6),dp(6),dp(6));
+        search.setMinHeight(dp(48));
+        PhoneUi.size(search,15);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        search.setOnEditorActionListener((v,action,event)->{hideKeyboard();return true;});
+        search.setOnFocusChangeListener((v,focused)->field.setBackground(roundShape(AlpineUi.SURFACE,focused?BLUE:BORDER,15)));
+        field.addView(search,new LinearLayout.LayoutParams(0,-2,1));
+        android.widget.ImageButton clear=new android.widget.ImageButton(this);
+        clear.setImageResource(R.drawable.close);
+        clear.setColorFilter(BLUE);
+        clear.setContentDescription("Clear search");
+        clear.setBackground(rowRipple());
+        clear.setVisibility(View.GONE);
+        clear.setOnClickListener(v->search.setText(""));
+        field.addView(clear,dp(48),dp(48));
+        top.addView(field,-1,-2);
 
-        root.addView(AlpineUi.hairline(this, 0));
-
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-
         LinearLayout content = AlpineUi.readingColumn(this, 680, 14);
-        content.setPadding(dp(14), dp(12), dp(14), dp(32));
-        scroll.addView(content);
-
-        // Alpine Frost Hero Banner
-        LinearLayout hero = new LinearLayout(this);
-        hero.setOrientation(LinearLayout.HORIZONTAL);
-        hero.setGravity(Gravity.CENTER_VERTICAL);
-        hero.setBackground(AlpineUi.heroGradient(this, 18));
-        hero.setPadding(dp(14), dp(14), dp(14), dp(14));
-        android.widget.ImageView logo = new android.widget.ImageView(this);
-        logo.setImageResource(R.drawable.peaks);
-        hero.addView(logo, dp(36), dp(36));
-        LinearLayout heroTxt = new LinearLayout(this);
-        heroTxt.setOrientation(LinearLayout.VERTICAL);
-        heroTxt.setPadding(dp(12), 0, 0, 0);
-        TextView hTitle = AlpineUi.label(this, "Alpine Terminal", 16, INK);
-        PhoneUi.bold(hTitle);
-        heroTxt.addView(hTitle);
-        heroTxt.addView(AlpineUi.label(this, "ARM64  /  v" + Recovery.installedVersion(this), 12, MUTED));
-        hero.addView(heroTxt, new LinearLayout.LayoutParams(0, -2, 1));
-        content.addView(hero, -1, -2);
-
+        content.setPadding(dp(14), 0, dp(14), dp(32));
+        scroll.addView(content,-1,-2);
         content.addView(AlpineUi.eyebrow(this, "AI & Automation"));
 
         // Card 1: AI & OpenCode
@@ -251,7 +284,7 @@ public final class SettingsActivity extends Activity {
         opencodeBadge = oc[1];
         aiCard.addView(divider());
 
-        navRow(aiCard,R.drawable.chat_doc,0xff1c323a,BLUE,"Global Context",()->GlobalContextActivity.open(this));
+        contextRow=navRow(aiCard,R.drawable.chat_doc,0xff1c323a,BLUE,"Global Context",()->GlobalContextActivity.open(this));
         aiCard.addView(divider());
         TextView[] vs = navRow(aiCard, R.drawable.vscreen_video, 0xff122c27, GREEN,
                 "Virtual screen", () -> VScreenOverlay.show(this, this::refreshStatuses));
@@ -263,6 +296,9 @@ public final class SettingsActivity extends Activity {
                 "MCP servers", () -> McpServersActivity.open(this));
         mcpDot = mcp[0];
         mcpBadge = mcp[1];
+        aiCard.addView(divider());
+        reaRow=navRow(aiCard,R.drawable.rea_package,0xff27233c,0xffbcadff,
+                "REA · Reverse Engineering",()->ReaSettingsActivity.open(this));
 
         content.addView(AlpineUi.eyebrow(this, "Terminal Appearance"));
 
@@ -272,28 +308,41 @@ public final class SettingsActivity extends Activity {
 
         LinearLayout sizeRow = new LinearLayout(this);
         sizeRow.setOrientation(LinearLayout.VERTICAL);
-        sizeRow.setPadding(dp(12), dp(12), dp(12), dp(6));
+        sizeRow.setPadding(dp(12), dp(2), dp(12), dp(6));
         int currentSize = prefs.getInt("size", AlpineUi.defaultFont(this));
         sizeReadout = PhoneUi.regular(new TextView(this));
         sizeReadout.setText("Terminal text size · " + currentSize + " dp");
         PhoneUi.size(sizeReadout,14);
         sizeReadout.setTextColor(INK);
-        sizeRow.addView(sizeReadout, -1, -2);
+        titles.put(sizeRow,"Terminal text size");
+        LinearLayout sizeHeader=new LinearLayout(this);
+        sizeHeader.setGravity(Gravity.CENTER_VERTICAL);
+        sizeHeader.addView(sizeReadout,new LinearLayout.LayoutParams(0,-2,1));
+        TextView reset=AlpineUi.label(this,"Reset",13,BLUE);
+        reset.setContentDescription("Reset terminal text size");
+        reset.setPadding(dp(12),0,dp(12),0);
+        reset.setBackground(rowRipple());
+        sizeHeader.addView(reset,-2,dp(48));
+        sizeRow.addView(sizeHeader,-1,-2);
         TextView preview = AlpineUi.label(this, "~ $ echo Alpine", currentSize, AlpineUi.TEAL);
         preview.setTypeface(getResources().getFont(R.font.terminal_mono));
         preview.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, dp(currentSize));
         preview.setBackground(roundShape(AlpineUi.FIELD, BORDER, 10));
         preview.setPadding(dp(12), dp(10), dp(12), dp(10));
         LinearLayout.LayoutParams sample = new LinearLayout.LayoutParams(-1, -2);
-        sample.topMargin = dp(10);
+        sample.topMargin = 0;
         sizeRow.addView(preview, sample);
         SeekBar slider = new SeekBar(this);
+        slider.setContentDescription("Terminal text size");
+        slider.setProgressTintList(ColorStateList.valueOf(BLUE));
+        slider.setThumbTintList(ColorStateList.valueOf(BLUE));
+        reset.setOnClickListener(v->slider.setProgress(AlpineUi.defaultFont(this)));
         slider.setMin(8);
         slider.setMax(34);
         slider.setProgress(currentSize);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar b, int val, boolean user) {
-                if (user) {
+                if (val!=prefs.getInt("size",AlpineUi.defaultFont(SettingsActivity.this))) {
                     prefs.edit().putInt("size", val).apply();
                     preview.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, dp(val));
                     sizeReadout.setText("Terminal text size · " + val + " dp");
@@ -302,7 +351,7 @@ public final class SettingsActivity extends Activity {
             @Override public void onStartTrackingTouch(SeekBar b) {}
             @Override public void onStopTrackingTouch(SeekBar b) {}
         });
-        sizeRow.addView(slider, -1, dp(42));
+        sizeRow.addView(slider, -1, dp(48));
         termCard.addView(sizeRow, -1, -2);
         termCard.addView(divider());
 
@@ -357,15 +406,80 @@ public final class SettingsActivity extends Activity {
             });
         }
 
-        TextView footer = PhoneUi.regular(new TextView(this));
-        footer.setText("Alpine Terminal " + Recovery.installedVersion(this) + "  ·  ARM64  ·  PRoot");
-        PhoneUi.size(footer,12);
-        footer.setTextColor(0xff64748b);
-        footer.setGravity(Gravity.CENTER);
-        footer.setPadding(0, dp(18), 0, 0);
-        content.addView(footer, -1, -2);
+        TextView empty=AlpineUi.label(this,"No settings found. Try “font”, “keyboard” or “files”.",14,MUTED);
+        empty.setPadding(dp(8),dp(30),dp(8),0);
+        empty.setGravity(Gravity.CENTER);
+        empty.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        empty.setVisibility(View.GONE);
+        content.addView(empty,-1,-2);
 
+        LinearLayout[] groups={aiCard,termCard,toolsCard,about};
+        java.util.Map<View,String> index=new java.util.HashMap<>();
+        for(LinearLayout group:groups){
+            TextView heading=(TextView)content.getChildAt(content.indexOfChild(group)-1);
+            heading.setAccessibilityHeading(true);
+            for(int i=0;i<group.getChildCount();i++){
+                View row=group.getChildAt(i);
+                if(titles.containsKey(row))index.put(row,SettingsSearch.index(heading.getText().toString(),titles.get(row)));
+            }
+        }
+        search.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){
+                if(s.length()==0)previousScroll=scroll.getScrollY();
+            }
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(android.text.Editable text){
+                boolean filtering=text.length()>0;
+                clear.setVisibility(filtering?View.VISIBLE:View.GONE);
+                SettingsSearch query=new SettingsSearch(text.toString());
+                boolean any=false;
+                for(LinearLayout group:groups){
+                    View divider=null;
+                    boolean visible=false;
+                    for(int i=0;i<group.getChildCount();i++){
+                        View row=group.getChildAt(i);
+                        if(!index.containsKey(row)){
+                            divider=row;
+                            divider.setVisibility(View.GONE);
+                            continue;
+                        }
+                        boolean match=query.matches(index.get(row));
+                        row.setVisibility(match?View.VISIBLE:View.GONE);
+                        if(match && visible && divider!=null)divider.setVisibility(View.VISIBLE);
+                        visible|=match;
+                    }
+                    int visibility=visible?View.VISIBLE:View.GONE;
+                    group.setVisibility(visibility);
+                    content.getChildAt(content.indexOfChild(group)-1).setVisibility(visibility);
+                    any|=visible;
+                }
+                empty.setVisibility(any?View.GONE:View.VISIBLE);
+                scroll.post(()->scroll.scrollTo(0,search.length()==0?previousScroll:0));
+            }
+        });
+        if(savedInstanceState!=null){
+            search.setText(savedInstanceState.getString("query",""));
+            previousScroll=savedInstanceState.getInt("previous");
+            scroll.post(()->scroll.scrollTo(0,savedInstanceState.getInt("offset")));
+        }
         vscreenFab = VScreenFab.attach(this);
+    }
+
+    private void hideKeyboard(){
+        getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(search.getWindowToken(),0);
+        search.clearFocus();
+    }
+
+    @Override public void onBackPressed(){
+        if(search.length()>0){search.setText("");hideKeyboard();}
+        else super.onBackPressed();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out){
+        super.onSaveInstanceState(out);
+        out.putString("query",search.getText().toString());
+        out.putInt("previous",previousScroll);
+        out.putInt("offset",scroll.getScrollY());
     }
 
     private void showDetail(TextView[] row, String detail) {
@@ -412,6 +526,7 @@ public final class SettingsActivity extends Activity {
         label.setText(text);
         ((View) label.getParent()).setVisibility(View.VISIBLE);
         label.setTextColor(showDot ? color : MUTED);
+        label.setPadding(showDot?dp(6):0,0,dp(8),0);
         if (showDot) {
             ((GradientDrawable) dot.getBackground()).setColor(color);
             dot.setVisibility(View.VISIBLE);
@@ -441,8 +556,23 @@ public final class SettingsActivity extends Activity {
             setStatus(vscreenDot, vscreenBadge, "Off", MUTED, false);
         }
 
+        int enabled=0;
+        for(GlobalRules rule:GlobalRules.read(getSharedPreferences(GlobalRules.STORE,0).getAll()))
+            if(rule.enabled)enabled++;
+        showDetail(contextRow,enabled==0?"Add instructions for all models":enabled+(enabled==1?" file enabled":" files enabled"));
+        refreshServers();
+    }
+
+    private void refreshServers(){
+        servers.read(this,(count,enabledRea)->{
+            showServerStatus(count);
+            reaEnabled=enabledRea;
+            showReaStatus();
+        });
+    }
+
+    private void showServerStatus(int activeCustom){
         AlpineMcpServer mcp = AlpineMcpServer.get(this);
-        int activeCustom = AlpineMcpServer.listCustomServers(this).size();
         int totalActive = (mcp.enabled() ? 1 : 0) + (mcp.analyzerEnabled() ? 1 : 0) + activeCustom;
         int builtinTools = (mcp.enabled() ? AlpineMcpServer.TOOL_COUNT : 0)
                 + (mcp.analyzerEnabled() ? AlpineMcpServer.ANALYZER_TOOL_COUNT : 0);
@@ -465,6 +595,8 @@ public final class SettingsActivity extends Activity {
 
     @Override
     protected void onPause() {
+        reaRow[1].removeCallbacks(reaTick);
+        servers.cancel();
         if (vscreenFab != null) vscreenFab.onPause();
         super.onPause();
     }

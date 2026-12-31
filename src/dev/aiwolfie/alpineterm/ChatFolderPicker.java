@@ -63,7 +63,8 @@ final class ChatFolderPicker extends Dialog {
         header.setGravity(Gravity.CENTER_VERTICAL);
         up=button(R.drawable.ui_back,"Up one folder");
         up.setOnClickListener(v->onBackPressed());
-        header.addView(up,dp(44),dp(48));
+        up.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        header.addView(up,dp(48),dp(48));
         TextView title=AlpineUi.label(host,folders?"New chat folder":"Attach a file",17,colors.ink);
         title.setAccessibilityHeading(true);
         title.setPadding(dp(6),0,0,0);
@@ -71,7 +72,7 @@ final class ChatFolderPicker extends Dialog {
         header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         ImageButton close=button(R.drawable.close,"Close picker");
         close.setOnClickListener(v->dismiss());
-        header.addView(close,dp(44),dp(48));
+        header.addView(close,dp(48),dp(48));
         body.addView(header,-1,-2);
         path=AlpineUi.label(host,"",12,colors.muted);
         path.setTypeface(host.getResources().getFont(R.font.terminal_mono));

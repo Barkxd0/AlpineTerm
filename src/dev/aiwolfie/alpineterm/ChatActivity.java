@@ -37,10 +37,10 @@ public final class ChatActivity extends Activity {
     private int INK = AlpineUi.INK;
     private int DIM = AlpineUi.MUTED;
     private int MINT = AlpineUi.TEAL;
-    private static final int CODE_PREVIEW_CHARS = 420;
-    private static final int CODE_PREVIEW_LINES = 9;
-    private static final int REPLY_PREVIEW_CHARS = 1500;
-    private static final int REPLY_PREVIEW_LINES = 24;
+    private static final int CODE_PREVIEW_CHARS = 720;
+    private static final int CODE_PREVIEW_LINES = 14;
+    private static final int VERY_LONG_CHARS = 2000;
+    private static final int VERY_LONG_LINES = 32;
 
     private SharedPreferences prefs;
     private String id, dir, session, agent, model, variant, aiTitle;
@@ -48,6 +48,9 @@ public final class ChatActivity extends Activity {
     private boolean historyDirty;
     private final LinkedHashMap<String, String> attachments = new LinkedHashMap<>();
     private final IdentityHashMap<JSONArray, LinearLayout> cardViews = new IdentityHashMap<>();
+    private final IdentityHashMap<JSONArray, Boolean> cardOpenStates = new IdentityHashMap<>();
+    private final IdentityHashMap<JSONArray, String> cardJson = new IdentityHashMap<>();
+    private final IdentityHashMap<View, android.animation.ValueAnimator> slideAnims = new IdentityHashMap<>();
     private final ArrayList<View> promptAnchors = new ArrayList<>();
     private final ArrayList<String> promptLabels = new ArrayList<>();
     private JSONArray catalogModels = new JSONArray();
@@ -281,7 +284,8 @@ public final class ChatActivity extends Activity {
                             () -> cursor.code(raw));
                     preview = text("", 12 + fontDelta, 0xffcbe0f5);
                     preview.setTypeface(Typeface.MONOSPACE);
-                    preview.setLines(CODE_PREVIEW_LINES);
+                    if (PhoneUi.phone(ChatActivity.this)) preview.setMaxLines(CODE_PREVIEW_LINES);
+                    else preview.setLines(CODE_PREVIEW_LINES);
                     preview.setPadding(0, dp(4), 0, 0);
                     preview.setEllipsize(TextUtils.TruncateAt.END);
                     card.addView(preview, -1, -2);
@@ -300,11 +304,10 @@ public final class ChatActivity extends Activity {
                     body.addView(prose,-1,-2);
                     below();
                 }
-                String shown=makePreview(tail,REPLY_PREVIEW_CHARS,REPLY_PREVIEW_LINES);
-                if(shown.length()<tail.trim().length()) shown+="…";
-                if(!shown.equals(prose.getTag())) {
+                String shown = tail.trim();
+                if (!shown.equals(prose.getTag())) {
                     prose.setTag(shown);
-                    prose.setText(ChatFormat.prose(shown,light));
+                    prose.setText(ChatFormat.prose(shown, light));
                 }
             }
         }
@@ -394,9 +397,11 @@ public final class ChatActivity extends Activity {
                 pulse(v);
                 expanded=!expanded;
                 if(expanded) holdForExpansion();
-                body.setVisibility(expanded?View.VISIBLE:View.GONE);
-                body.removeCallbacks(fill);
-                if(expanded) fill.run();
+                if(!expanded) body.removeCallbacks(fill);
+                slidePanel(body, expanded, () -> {
+                    body.removeCallbacks(fill);
+                    fill.run();
+                });
                 arrow.animate().rotation(expanded?0:-90).setDuration(140).start();
                 refresh();
             });
@@ -417,23 +422,30 @@ public final class ChatActivity extends Activity {
         };
         void render(int i) {
             ChatTimeline.Step<JSONArray> step=block.steps.get(i);
-            if(i<body.getChildCount()) body.removeViewAt(i);
-            LinearLayout card=step.thought?thoughtCard(step.row.optString(1)):toolCard(step.row,
+            LinearLayout card=step.thought?thoughtCard(step.row):toolCard(step.row,
                     !block.closed && runner!=null);
             card.setVisibility(index.matches(i,selected)?View.VISIBLE:View.GONE);
-            body.addView(card,i,new LinearLayout.LayoutParams(-1,-2));
+            View existing=i<body.getChildCount()?body.getChildAt(i):null;
+            if(existing!=card) {
+                if(existing!=null) body.removeViewAt(i);
+                body.addView(card,i,new LinearLayout.LayoutParams(-1,-2));
+            }
         }
         void refresh() {
             boolean live=runner!=null && !block.closed && timeline.tail()==block;
             // Single finished actions already have their own disclosure and need no second toggle.
             if(edits.isEmpty() && !live && block.steps.size()==1 && block.result.isEmpty() && block.running==0) {
+                android.animation.ValueAnimator runningAnim = slideAnims.remove(body);
+                if(runningAnim!=null) runningAnim.cancel();
                 if(body.getChildCount()==0) render(0);
                 bar.setVisibility(View.GONE);
+                body.setAlpha(1f);
+                if(body.getLayoutParams()!=null) body.getLayoutParams().height=ViewGroup.LayoutParams.WRAP_CONTENT;
                 body.setVisibility(View.VISIBLE);
                 return;
             }
             bar.setVisibility(View.VISIBLE);
-            body.setVisibility(expanded?View.VISIBLE:View.GONE);
+            if(!slideAnims.containsKey(body)) body.setVisibility(expanded?View.VISIBLE:View.GONE);
             int unresolved=live?0:block.running;
             if(index.count(selected)==0 && selected!=RunIndex.Filter.ALL){
                 selected=RunIndex.Filter.ALL;
@@ -1196,8 +1208,6 @@ public final class ChatActivity extends Activity {
 
         int pillFill = palette.code;
         int pillStroke = edge;
-        int modeFill = ChatTheme.mix(SURFACE,accent,.13f);
-        int modeStroke = ChatTheme.mix(SURFACE,accent,.36f);
 
         // Header bar
         LinearLayout bar = box(false);
@@ -1391,7 +1401,6 @@ public final class ChatActivity extends Activity {
         PhoneUi.bold(mode);
         mode.setMinimumHeight(dp(28));
         mode.setPadding(dp(10), 0, dp(10), 0);
-        mode.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, modeFill, modeStroke, 14), 14));
         options.addView(mode);
         approvalChip=button("Approvals","OpenCode approvals",accent,this::approvals);
         PhoneUi.size(approvalChip,tablet?11:10.5f);
@@ -1407,7 +1416,6 @@ public final class ChatActivity extends Activity {
         PhoneUi.bold(thinkBtn);
         thinkBtn.setMinimumHeight(dp(28));
         thinkBtn.setPadding(dp(9), 0, dp(9), 0);
-        thinkBtn.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, pillFill, pillStroke, 14), 14));
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-2, -2);
         tlp.leftMargin = dp(5);
         thinkBtn.setVisibility(View.GONE);
@@ -1418,12 +1426,13 @@ public final class ChatActivity extends Activity {
         PhoneUi.bold(promptBtn);
         promptBtn.setMinimumHeight(dp(28));
         promptBtn.setPadding(dp(9), 0, dp(9), 0);
-        promptBtn.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, pillFill, pillStroke, 14), 14));
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-2, -2);
         plp.leftMargin = dp(5);
         promptBtn.setVisibility(View.GONE);
         options.addView(promptBtn, plp);
 
+        styleChip(thinkBtn,ChatTheme.Chip.REASON,R.drawable.chip_reason);
+        styleChip(promptBtn,ChatTheme.Chip.PROMPTS,R.drawable.chip_prompts);
         options.setBaselineAligned(false);
         options.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         if(!tablet) {
@@ -1529,34 +1538,11 @@ public final class ChatActivity extends Activity {
         toolbar.setBaselineAligned(false);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         toolbar.setPadding(dp(2),0,dp(8),dp(3));
-        HorizontalScrollView tools=new HorizontalScrollView(this);
+        HorizontalScrollView tools=tablet?new HorizontalScrollView(this):new PhoneStrip(
+                mode,approvalChip,thinkBtn,promptBtn);
         tools.setHorizontalScrollBarEnabled(false);
         tools.addView(options,-2,-2);
-        if (tablet) {
-            toolbar.addView(tools,flex());
-        } else {
-            options.removeAllViews();
-            LinearLayout primary=box(false), secondary=box(false);
-            primary.addView(mode);
-            primary.addView(approvalChip);
-            secondary.addView(thinkBtn);
-            secondary.addView(promptBtn);
-            LinearLayout groups=new LinearLayout(this) {
-                @Override protected void onMeasure(int width,int height) {
-                    int available=MeasureSpec.getSize(width);
-                    int natural=MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED);
-                    primary.measure(natural,natural);
-                    secondary.measure(natural,natural);
-                    boolean wrap=primary.getMeasuredWidth()+secondary.getMeasuredWidth()>available;
-                    setOrientation(wrap?VERTICAL:HORIZONTAL);
-                    super.onMeasure(width,height);
-                }
-            };
-            groups.setBaselineAligned(false);
-            groups.addView(primary,-2,-2);
-            groups.addView(secondary,-2,-2);
-            toolbar.addView(groups,flex());
-        }
+        toolbar.addView(tools,flex());
         findAction=iconBox(R.drawable.ui_search,INK,"Search chat",40,20,0,0,this::searchChat);
         toolbar.addView(findAction,dp(40),dp(40));
         toolbar.addView(iconBox(R.drawable.terminal_status,INK,"Terminal",40,20,0,0,this::terminal),dp(40),dp(40));
@@ -1806,10 +1792,100 @@ public final class ChatActivity extends Activity {
         return frame;
     }
 
+    private void slidePanel(ViewGroup target, boolean open, Runnable onOpenMeasure) {
+        android.animation.ValueAnimator prev = slideAnims.remove(target);
+        if (prev != null) prev.cancel();
+        if (open && onOpenMeasure != null) onOpenMeasure.run();
+        ViewGroup.LayoutParams lp = target.getLayoutParams();
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled() || lp == null) {
+            target.setVisibility(open ? View.VISIBLE : View.GONE);
+            if (lp != null) { lp.height = ViewGroup.LayoutParams.WRAP_CONTENT; target.setLayoutParams(lp); }
+            target.setAlpha(1f);
+            return;
+        }
+        View parent = target.getParent() instanceof View ? (View) target.getParent() : null;
+        int availW = parent != null ? parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight() : 0;
+        if (lp instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
+            availW -= mlp.leftMargin + mlp.rightMargin;
+        }
+        if (availW <= 0) {
+            target.setVisibility(open ? View.VISIBLE : View.GONE);
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            target.setLayoutParams(lp);
+            target.setAlpha(1f);
+            return;
+        }
+        int startH = target.getVisibility() == View.VISIBLE ? target.getHeight() : 0;
+        int endH;
+        if (open) {
+            target.measure(
+                    View.MeasureSpec.makeMeasureSpec(availW, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            endH = target.getMeasuredHeight();
+            if (startH == endH) {
+                target.setVisibility(View.VISIBLE);
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                target.setAlpha(1f);
+                target.requestLayout();
+                return;
+            }
+            lp.height = startH;
+            target.setAlpha(startH > 0 ? target.getAlpha() : 0f);
+            target.setVisibility(View.VISIBLE);
+        } else {
+            if (target.getVisibility() != View.VISIBLE || startH <= 0) {
+                target.setVisibility(View.GONE);
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                target.setAlpha(1f);
+                return;
+            }
+            endH = 0;
+        }
+        if (parent instanceof ViewGroup) ((ViewGroup) parent).setClipChildren(true);
+        target.setClipChildren(true);
+        android.animation.ValueAnimator anim = android.animation.ValueAnimator.ofInt(startH, endH);
+        anim.setDuration(open ? 170 : 140);
+        anim.setInterpolator(new android.view.animation.PathInterpolator(.18f, .82f, .22f, 1f));
+        anim.addUpdateListener(a -> {
+            lp.height = (Integer) a.getAnimatedValue();
+            float f = a.getAnimatedFraction();
+            target.setAlpha(open ? Math.min(1f, f * 1.15f) : Math.max(0f, 1f - f * 1.15f));
+            target.requestLayout();
+        });
+        anim.addListener(new android.animation.AnimatorListenerAdapter() {
+            boolean cancelled;
+            @Override public void onAnimationCancel(android.animation.Animator a) { cancelled = true; }
+            @Override public void onAnimationEnd(android.animation.Animator a) {
+                if (slideAnims.get(target) == anim) slideAnims.remove(target);
+                if (cancelled) return;
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                target.setAlpha(1f);
+                if (!open) target.setVisibility(View.GONE);
+                target.requestLayout();
+            }
+        });
+        slideAnims.put(target, anim);
+        anim.start();
+    }
+
     private static void animateExpand(ViewGroup target) {
+        animateExpand(target, true);
+    }
+
+    private static void animateExpand(ViewGroup target, boolean fadeIn) {
         try {
-            android.transition.AutoTransition tr = new android.transition.AutoTransition();
-            tr.setDuration(180);
+            android.transition.TransitionManager.endTransitions(target);
+            if (!fadeIn) {
+                android.transition.ChangeBounds cb = new android.transition.ChangeBounds();
+                cb.setDuration(140);
+                android.transition.TransitionManager.beginDelayedTransition(target, cb);
+                return;
+            }
+            android.transition.TransitionSet tr = new android.transition.TransitionSet();
+            tr.setOrdering(android.transition.TransitionSet.ORDERING_TOGETHER);
+            tr.addTransition(new android.transition.ChangeBounds().setDuration(160));
+            tr.addTransition(new android.transition.Fade(android.transition.Fade.IN).setDuration(150));
             android.transition.TransitionManager.beginDelayedTransition(target, tr);
         } catch (Exception ignored) {}
     }
@@ -1878,7 +1954,11 @@ public final class ChatActivity extends Activity {
         project.setText((dir.equals("/") ? "/" : new File(dir).getName()) + " ▾");
         project.setContentDescription("Project " + dir);
         approvalLabel();
-        mode.setText(agent.equals("build") ? "Build" : "Plan");
+        boolean building="build".equals(agent);
+        mode.setText(building?"Build":"Plan");
+        mode.setContentDescription(building?"Build mode, switch to Plan":"Plan mode, switch to Build");
+        styleChip(mode,building?ChatTheme.Chip.BUILD:ChatTheme.Chip.PLAN,
+                building?R.drawable.chip_build:R.drawable.chip_plan);
 
         JSONObject info = findModelInfo(model);
         String modelLabel;
@@ -1900,7 +1980,7 @@ public final class ChatActivity extends Activity {
         } else {
             if (ocReady && !variant.isEmpty() && !vars.contains(variant)) { variant = ""; save(); }
             String disp = variant.isEmpty() ? "Auto" : (Character.toUpperCase(variant.charAt(0)) + variant.substring(1));
-            thinkBtn.setText((PhoneUi.phone(this)?"":"Think · ") + disp + " ▾");
+            thinkBtn.setText((PhoneUi.phone(this)?"":"Reasoning · ") + disp);
             thinkBtn.setContentDescription("Thinking level, "+disp);
             thinkBtn.setTooltipText("Thinking level · "+disp);
             thinkBtn.setVisibility(option("thinking")?View.VISIBLE:View.GONE);
@@ -2003,7 +2083,11 @@ public final class ChatActivity extends Activity {
         input.setSelection(input.length());
         loading=false;
         attachments.clear();
+        for (android.animation.ValueAnimator anim : slideAnims.values()) anim.cancel();
+        slideAnims.clear();
         cardViews.clear();
+        cardOpenStates.clear();
+        cardJson.clear();
         promptAnchors.clear();
         promptLabels.clear();
         messages=null;
@@ -2075,6 +2159,7 @@ public final class ChatActivity extends Activity {
         }
         labels();
         save();
+        sideIndex.mode=Conversation.Filter.ALL;
         sideIndex.query.setText("");
         sideIndex.filter();
         historyMs=android.os.SystemClock.elapsedRealtime()-began;
@@ -2695,16 +2780,19 @@ public final class ChatActivity extends Activity {
         if(start<lines.length) paragraph(parent,String.join("\n",Arrays.copyOfRange(lines,start,lines.length)));
     }
 
-    private void paragraph(LinearLayout parent,String prose) {
-        TextView t = text("", PhoneUi.phone(this) ? 12 : 14, INK);
+    private void paragraph(LinearLayout parent, String prose) {
+        String normalized = prose == null ? "" : prose.trim();
+        if (normalized.isEmpty()) return;
+        TextView t = text("", (PhoneUi.phone(this) ? 12 : 14) + fontDelta, INK);
         t.setTextIsSelectable(true);
-        if(parent instanceof VirtualReply && parent.getParent() instanceof View){
-            Object tag=((View)parent.getParent()).getTag();
-            if(tag instanceof JSONArray)t.setOnLongClickListener(v->{messageActions((JSONArray)tag);return true;});
+        if (parent instanceof VirtualReply && parent.getParent() instanceof View) {
+            Object tag = ((View) parent.getParent()).getTag();
+            if (tag instanceof JSONArray) t.setOnLongClickListener(v -> { messageActions((JSONArray) tag); return true; });
         }
-        t.setLineSpacing(dp(Math.max(0,gap-1)), 1);
+        t.setLineSpacing(dp(Math.max(0, gap - 1)), 1);
         t.setPadding(dp(4), dp(1), dp(4), dp(3));
-        bindExpandableText(parent, t, prose, REPLY_PREVIEW_CHARS, REPLY_PREVIEW_LINES, false);
+        t.setText(ChatFormat.prose(normalized, light));
+        parent.addView(t, -1, -2);
     }
 
     private void viewCode(String language,String source) {
@@ -2833,7 +2921,8 @@ public final class ChatActivity extends Activity {
         TextView tv = text("", 11, 0xffcbe0f5);
         tv.setTextIsSelectable(true);
         tv.setPadding(0, dp(3), 0, 0);
-        bindExpandableText(codeWrap, tv, code, CODE_PREVIEW_CHARS, CODE_PREVIEW_LINES, true);
+        bindExpandableText(codeWrap, tv, lang.isEmpty() ? "Code" : lang.toUpperCase(Locale.ROOT),
+                code, code, CODE_PREVIEW_CHARS, CODE_PREVIEW_LINES, true);
 
     }
 
@@ -2910,37 +2999,310 @@ public final class ChatActivity extends Activity {
             int maxChars,
             int maxLines,
             boolean monospace) {
+        bindExpandableText(container, tv, monospace ? "Output" : "Details", fullText, fullText,
+                maxChars, maxLines, monospace, false);
+    }
+
+    private void bindExpandableText(
+            LinearLayout container,
+            TextView tv,
+            String panelTitle,
+            String fullText,
+            String panelFullText,
+            int maxChars,
+            int maxLines,
+            boolean monospace) {
+        bindExpandableText(container, tv, panelTitle, fullText, panelFullText,
+                maxChars, maxLines, monospace, false);
+    }
+
+    private void bindExpandableText(
+            LinearLayout container,
+            TextView tv,
+            String panelTitle,
+            String fullText,
+            String panelFullText,
+            int maxChars,
+            int maxLines,
+            boolean monospace,
+            boolean tailPreview) {
         if(fontDelta!=0) tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,tv.getTextSize()+dp(fontDelta));
         if (monospace) tv.setTypeface(Typeface.MONOSPACE);
-        String preview = makePreview(fullText, maxChars, maxLines);
-        boolean tooLong = preview.length() < fullText.length();
+        String normalized = fullText == null ? "" : fullText.trim();
+        String panelSource = (panelFullText != null && !panelFullText.trim().isEmpty()) ? panelFullText.trim() : normalized;
+        String preview = tailPreview
+                ? makeTailPreview(normalized, maxChars, maxLines)
+                : makePreview(normalized, maxChars, maxLines);
+        int inlineLines = countLines(normalized);
+        int previewLines = countLines(preview);
+        int hiddenInlineLines = Math.max(0, inlineLines - previewLines);
+        int remainingChars = Math.max(0, normalized.length() - preview.length());
+        boolean trimmedByLimit = preview.length() < normalized.length();
+        boolean meaningfullyLong = trimmedByLimit && (remainingChars >= 80 || hiddenInlineLines > 2);
         java.util.function.Function<String,CharSequence> format = raw ->
                 monospace ? ChatFormat.code(raw,light) : ChatFormat.prose(raw,light);
-        tv.setText(format.apply(tooLong ? preview + "…" : fullText));
+        String collapsedText = tailPreview ? ("…\n" + preview) : (preview + "…");
+        tv.setText(format.apply(meaningfullyLong ? collapsedText : normalized));
         container.addView(tv, -1, -2);
-        if (tooLong) {
+        boolean capped = panelSource.length() > 6000 && panelSource.length() > normalized.length();
+        if (!meaningfullyLong && !capped) return;
+
+        int panelLines = countLines(panelSource);
+        boolean veryLong = panelLines > VERY_LONG_LINES
+                || panelSource.length() > VERY_LONG_CHARS
+                || capped;
+        boolean phone = PhoneUi.phone(this);
+        boolean allowInlineExpand = meaningfullyLong && inlineLines <= 120 && normalized.length() <= 6000
+                && !(phone && veryLong);
+
+        LinearLayout footer = box(false);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
+        flp.topMargin = dp(8);
+
+        if (allowInlineExpand) {
             final boolean[] expanded = {false};
-            TextView toggle = text("Show more", 12, AlpineUi.ICE);
+            String moreText = hiddenInlineLines > 1
+                    ? ("Show all " + inlineLines + " lines (" + hiddenInlineLines + (tailPreview ? " earlier) ▾" : " more) ▾"))
+                    : "Show more ▾";
+            if (phone) moreText = "Show more";
+            final String collapsedLabel = moreText;
+            TextView toggle = text(collapsedLabel, 12, AlpineUi.CYAN);
             PhoneUi.bold(toggle);
-            toggle.setPadding(dp(10), dp(4), dp(10), dp(4));
-            toggle.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, PANEL, edge, 12), 12));
+            toggle.setPadding(dp(2), dp(4), dp(8), dp(4));
+            if (phone) {
+                toggle.setMinimumHeight(dp(36));
+                toggle.setGravity(Gravity.CENTER_VERTICAL);
+                toggle.setTextColor(new android.content.res.ColorStateList(
+                        new int[][]{{android.R.attr.state_pressed}, {}}, new int[]{DIM, accent}));
+            } else toggle.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, Color.TRANSPARENT, 0, 8), 8));
             toggle.setOnClickListener(v -> {
-                if(follow && !expanded[0]) holdForExpansion();
-                animateExpand(container);
-                expanded[0] = !expanded[0];
+                boolean opening = !expanded[0];
+                if(follow && opening) holdForExpansion();
+                animateExpand(container, false);
+                expanded[0] = opening;
                 for(View current=container;current!=null;current=current.getParent() instanceof View?(View)current.getParent():null){
                     if(current instanceof VirtualReply){
-                        ((VirtualReply)current).expansions+=expanded[0]?1:-1;
+                        ((VirtualReply)current).expansions+=opening?1:-1;
                         break;
                     }
                 }
-                tv.setText(format.apply(expanded[0] ? fullText : preview + "…"));
-                toggle.setText(expanded[0] ? "Show less" : "Show more");
+                tv.setText(format.apply(opening ? normalized : collapsedText));
+                toggle.setText(opening ? (phone ? "Show less" : "Show less ▴") : collapsedLabel);
             });
-            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-2, -2);
-            tlp.topMargin = dp(6);
-            container.addView(toggle, tlp);
+            footer.addView(toggle, veryLong ? flex() : new LinearLayout.LayoutParams(-2, -2));
+        } else if (veryLong) {
+            TextView countInfo = text(phone ? (panelLines + (panelLines == 1 ? " line" : " lines")) : "Showing " + previewLines + " of " + panelLines + " lines", 11, DIM);
+            footer.addView(countInfo, flex());
         }
+
+        if (veryLong) {
+            TextView openPanel = text("Open full output", 12, AlpineUi.CYAN);
+            PhoneUi.bold(openPanel);
+            openPanel.setPadding(dp(8), dp(4), dp(2), dp(4));
+            if (phone) {
+                openPanel.setMinimumHeight(dp(40));
+                openPanel.setGravity(Gravity.CENTER_VERTICAL);
+            }
+            openPanel.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, Color.TRANSPARENT, 0, 8), 8));
+            openPanel.setOnClickListener(v -> showFullOutputPanel(panelTitle, panelSource, monospace));
+            footer.addView(openPanel, -2, -2);
+        }
+        container.addView(footer, flp);
+    }
+
+    private static int countLines(String s) {
+        if (s == null || s.isEmpty()) return 0;
+        int lines = 1;
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) == '\n') lines++;
+        }
+        return lines;
+    }
+
+    private void showFullOutputPanel(String titleText, String source, boolean monospace) {
+        Dialog d = new Dialog(this);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawableResource(android.R.color.transparent);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setDimAmount(0.55f);
+        }
+
+        // Size against the dialog's actual viewport, including after multi-window resize.
+        FrameLayout host = new FrameLayout(this) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int width = MeasureSpec.getSize(widthSpec);
+                int height = MeasureSpec.getSize(heightSpec);
+                ViewGroup.LayoutParams card = getChildAt(0).getLayoutParams();
+                card.width = Math.min(dp(720), width - 2 * Math.min(dp(12), width / 24));
+                card.height = height - 2 * Math.min(dp(40), height / 24);
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        host.setOnClickListener(v -> d.dismiss());
+        host.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout panel = box(true);
+        panel.setGravity(Gravity.TOP);
+        panel.setClickable(true);
+        panel.setBackground(AlpineUi.shape(this, SURFACE, edge, 18));
+        panel.setPadding(dp(12), dp(10), dp(12), dp(10));
+        host.addView(panel, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+
+        String[] rawLines = (source == null ? "" : source).split("\n", -1);
+        int totalLines = rawLines.length;
+        final boolean[] wrapEnabled = {true};
+
+        LinearLayout header = box(false);
+        header.setBaselineAligned(false);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout hdrText = new LinearLayout(this);
+        hdrText.setOrientation(LinearLayout.VERTICAL);
+        TextView title = text(titleText == null || titleText.isEmpty() ? "Output" : titleText, 15, AlpineUi.ICE);
+        PhoneUi.bold(title);
+        title.setSingleLine();
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        hdrText.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        TextView sub = text(totalLines + (totalLines == 1 ? " line" : " lines"), 11, DIM);
+        sub.setPadding(0, dp(2), 0, 0);
+        hdrText.addView(sub, new LinearLayout.LayoutParams(-1, -2));
+        header.addView(hdrText, flex());
+
+        TextView wrapBtn = text("Wrap on", 12, AlpineUi.ICE);
+        PhoneUi.bold(wrapBtn);
+        wrapBtn.setMinimumHeight(dp(48));
+        wrapBtn.setGravity(Gravity.CENTER);
+        wrapBtn.setPadding(dp(12), dp(6), dp(12), dp(6));
+        wrapBtn.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this,
+                ChatTheme.mix(palette.code, accent, .12f),
+                ChatTheme.mix(edge, accent, .45f), 10), 10));
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-2, -2);
+        wlp.leftMargin = dp(8);
+        header.addView(wrapBtn, wlp);
+        panel.addView(header, -1, -2);
+
+        LinearLayout bottom = box(false);
+        bottom.setBaselineAligned(false);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout copyBtn = box(false);
+        copyBtn.setGravity(Gravity.CENTER);
+        copyBtn.setMinimumHeight(dp(48));
+        copyBtn.setContentDescription("Copy full output");
+        copyBtn.setPadding(dp(14), dp(10), dp(14), dp(10));
+        copyBtn.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, palette.row, edge, 12), 12));
+        ImageView copyIc = new ImageView(this);
+        copyIc.setImageResource(R.drawable.ui_copy);
+        copyIc.setColorFilter(INK);
+        copyBtn.addView(copyIc, dp(16), dp(16));
+        TextView copyLbl = text("Copy", 13, INK);
+        PhoneUi.bold(copyLbl);
+        copyLbl.setPadding(dp(8), 0, 0, 0);
+        copyBtn.addView(copyLbl);
+        copyBtn.setOnClickListener(v -> copyToClipboard("output", source));
+        bottom.addView(copyBtn, -2, -2);
+
+        // A plain wrap-content View consumes the footer's full height budget,
+        // leaving no height for the weighted output list.
+        bottom.addView(new Space(this), new LinearLayout.LayoutParams(0, 0, 1));
+
+        TextView closeBtn = text("Close", 13, palette.onAccent);
+        PhoneUi.bold(closeBtn);
+        closeBtn.setMinimumHeight(dp(48));
+        closeBtn.setGravity(Gravity.CENTER);
+        closeBtn.setPadding(dp(20), dp(10), dp(20), dp(10));
+        closeBtn.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, accent, 0, 12), 12));
+        closeBtn.setOnClickListener(v -> d.dismiss());
+        bottom.addView(closeBtn, -2, -2);
+
+        FrameLayout codeFrame = new FrameLayout(this);
+        codeFrame.setBackground(AlpineUi.shape(this, palette.code, edge, 12));
+        codeFrame.setPadding(dp(12), dp(10), dp(12), dp(10));
+
+        // Measure long lines only when the reader asks for horizontal scrolling.
+        class OutputList extends ListView {
+            int naturalWidth;
+            OutputList() { super(ChatActivity.this); }
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                if (!wrapEnabled[0] && MeasureSpec.getMode(widthSpec) == MeasureSpec.UNSPECIFIED) {
+                    if (naturalWidth == 0) {
+                        TextView probe = text("", 12 + fontDelta, INK);
+                        if (monospace) probe.setTypeface(Typeface.MONOSPACE);
+                        for (String line : rawLines) {
+                            float pixels = probe.getPaint().measureText(line.replace("\t", "    "));
+                            naturalWidth = Math.max(naturalWidth, (int) Math.ceil(pixels));
+                        }
+                        naturalWidth += dp(24);
+                    }
+                    widthSpec = MeasureSpec.makeMeasureSpec(naturalWidth, MeasureSpec.EXACTLY);
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        }
+        ListView listing = new OutputList();
+        listing.setDivider(null);
+        listing.setDividerHeight(0);
+        listing.setFastScrollEnabled(totalLines > 80);
+        listing.setCacheColorHint(Color.TRANSPARENT);
+        listing.setSelector(android.R.color.transparent);
+        listing.setAdapter(new BaseAdapter() {
+            @Override public int getCount() { return rawLines.length; }
+            @Override public String getItem(int pos) { return rawLines[pos]; }
+            @Override public long getItemId(int pos) { return pos; }
+            @Override public View getView(int pos, View recycled, ViewGroup parent) {
+                TextView row = recycled instanceof TextView ? (TextView) recycled : text("", 12 + fontDelta, INK);
+                if (recycled == null) {
+                    if (monospace) row.setTypeface(Typeface.MONOSPACE);
+                    row.setLineSpacing(dp(2), 1f);
+                    row.setPadding(0, dp(1), 0, dp(1));
+                    row.setTextIsSelectable(true);
+                }
+                String line = rawLines[pos].replace("\t", "    ");
+                if (monospace && line.length() <= 2000) {
+                    row.setText(ChatFormat.code(line, light));
+                } else if (!monospace && line.length() <= 2000) {
+                    row.setText(ChatFormat.prose(line, light));
+                } else {
+                    row.setText(line);
+                }
+                return row;
+            }
+        });
+
+        HorizontalScrollView horiz = new HorizontalScrollView(this);
+        horiz.setFillViewport(true);
+
+        Runnable rebuildViewer = () -> {
+            codeFrame.removeAllViews();
+            horiz.removeAllViews();
+            if (listing.getParent() instanceof ViewGroup) ((ViewGroup) listing.getParent()).removeView(listing);
+            if (wrapEnabled[0]) {
+                codeFrame.addView(listing, new FrameLayout.LayoutParams(-1, -1));
+            } else {
+                horiz.addView(listing, new FrameLayout.LayoutParams(-2, -1));
+                codeFrame.addView(horiz, new FrameLayout.LayoutParams(-1, -1));
+            }
+        };
+        rebuildViewer.run();
+
+        wrapBtn.setOnClickListener(v -> {
+            int first = listing.getFirstVisiblePosition();
+            int top = listing.getChildCount() == 0 ? 0 : listing.getChildAt(0).getTop();
+            wrapEnabled[0] = !wrapEnabled[0];
+            wrapBtn.setText(wrapEnabled[0] ? "Wrap on" : "Wrap off");
+            rebuildViewer.run();
+            listing.setSelectionFromTop(first, wrapEnabled[0] ? top : 0);
+        });
+
+        LinearLayout.LayoutParams area = new LinearLayout.LayoutParams(-1, 0, 1);
+        area.setMargins(0, dp(8), 0, dp(8));
+        panel.addView(codeFrame, area);
+        panel.addView(bottom, -1, -2);
+
+        d.setContentView(host);
+        d.show();
+        if (w != null) w.setLayout(-1, -1);
     }
 
     private static String makePreview(String full, int maxChars, int maxLines) {
@@ -2956,24 +3318,59 @@ public final class ChatActivity extends Activity {
         return full.substring(0, end).trim();
     }
 
-    private LinearLayout thoughtCard(String jsonStr) {
+    private static String makeTailPreview(String full, int maxChars, int maxLines) {
+        if (full == null || full.isEmpty()) return "";
+        int floor = Math.max(0, full.length() - maxChars);
+        int lines = 1;
+        int start = floor;
+        for (int i = full.length() - 1; i >= floor; i--) {
+            if (full.charAt(i) == '\n') {
+                if (++lines > maxLines) {
+                    start = i + 1;
+                    break;
+                }
+            }
+        }
+        if (start > 0 && start == floor) {
+            int nextNl = full.indexOf('\n', start);
+            if (nextNl >= 0 && nextNl < full.length() - 1) start = nextNl + 1;
+        }
+        return full.substring(start).trim();
+    }
+
+    private LinearLayout thoughtCard(JSONArray row) {
+        String rawJson = row.optString(1);
+        LinearLayout cached = cardViews.get(row);
+        if (cached != null && rawJson.equals(cardJson.get(row))) return cached;
         JSONObject r;
-        try { r = new JSONObject(jsonStr); }
-        catch (Exception e) { return box(true); }
+        try { r = new JSONObject(rawJson); }
+        catch (Exception e) { return cached != null ? cached : box(true); }
         String content = r.optString("text", "").trim();
         long dur = r.optLong("durationMs", 0);
         String label = dur > 0
                 ? String.format(Locale.US, "Thought for %.1fs", dur / 1000.0)
                 : "Thought";
 
-        LinearLayout card = box(true);
-        card.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, Color.TRANSPARENT, 0, 8), 8));
-        card.setPadding(dp(6), dp(4), dp(6), dp(4));
+        LinearLayout card = cached;
+        boolean expanded = Boolean.TRUE.equals(cardOpenStates.get(row));
+        if (card != null) {
+            for (int i = 0; i < card.getChildCount(); i++) {
+                android.animation.ValueAnimator a = slideAnims.remove(card.getChildAt(i));
+                if (a != null) a.cancel();
+            }
+            card.removeAllViews();
+        } else {
+            card = box(true);
+            card.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, Color.TRANSPARENT, 0, 8), 8));
+            card.setPadding(dp(6), dp(4), dp(6), dp(4));
+            cardViews.put(row, card);
+        }
+        cardJson.put(row, rawJson);
 
         boolean phone = PhoneUi.phone(this);
         LinearLayout header = box(false);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView chev = text("▸ ", phone ? 10 : 11, DIM);
+        TextView chev = text(expanded ? "▾ " : "▸ ", phone ? 10 : 11, DIM);
         header.addView(chev);
         header.setMinimumHeight(dp(phone?34:32));
         TextView bulb = text("✦ ", phone ? 10 : 11, AlpineUi.ICE);
@@ -2991,12 +3388,12 @@ public final class ChatActivity extends Activity {
         if(!phone) bodyWrap.setBackground(AlpineUi.shape(this, palette.code, edge, 10));
         int inset=dp(phone?2:10);
         bodyWrap.setPadding(inset,dp(phone?2:8),inset,dp(phone?2:8));
-        bodyWrap.setVisibility(View.GONE);
+        bodyWrap.setVisibility(expanded ? View.VISIBLE : View.GONE);
 
         TextView bodyText = text("", phone ? 11 : 12, phone?INK:0xffb8cbe0);
         bodyText.setTextIsSelectable(true);
         bodyText.setPadding(0, dp(2), 0, 0);
-        bindExpandableText(bodyWrap, bodyText, content, CODE_PREVIEW_CHARS, CODE_PREVIEW_LINES, false);
+        bindExpandableText(bodyWrap, bodyText, label, content, content, CODE_PREVIEW_CHARS, CODE_PREVIEW_LINES, false);
 
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
         blp.topMargin = dp(6);
@@ -3004,11 +3401,12 @@ public final class ChatActivity extends Activity {
         card.addView(bodyWrap, blp);
 
         header.setOnClickListener(v -> {
-            animateExpand(history);
-            boolean open = bodyWrap.getVisibility() == View.VISIBLE;
-            if(!open) holdForExpansion();
-            bodyWrap.setVisibility(open ? View.GONE : View.VISIBLE);
-            chev.setText(open ? "▸ " : "▾ ");
+            boolean open = Boolean.TRUE.equals(cardOpenStates.get(row));
+            boolean next = !open;
+            cardOpenStates.put(row, next);
+            if (next) holdForExpansion();
+            chev.setText(next ? "▾ " : "▸ ");
+            slidePanel(bodyWrap, next, null);
         });
 
         return card;
@@ -3021,9 +3419,13 @@ public final class ChatActivity extends Activity {
     }
 
     private LinearLayout toolCard(JSONArray row,boolean live) {
+        String rawJson = row.optString(1);
+        String cacheKey = rawJson + "|" + live;
+        LinearLayout cached = cardViews.get(row);
+        if (cached != null && cacheKey.equals(cardJson.get(row))) return cached;
         JSONObject c;
-        try { c = new JSONObject(row.optString(1)); }
-        catch (Exception e) { return box(true); }
+        try { c = new JSONObject(rawJson); }
+        catch (Exception e) { return cached != null ? cached : box(true); }
         String name = c.optString("name", "tool");
         String status = c.optString("status", "ok");
         JSONObject inputObj = c.optJSONObject("input");
@@ -3038,11 +3440,14 @@ public final class ChatActivity extends Activity {
         String action=ReplyState.stepLabel(cleanTool,running);
         if(error) action="Failed · "+action;
         String detail=toolArgument(inputObj);
-        boolean expanded=false;
+        boolean expanded = Boolean.TRUE.equals(cardOpenStates.get(row));
         String detailText = formatToolDetail(name, inputObj, outputStr);
-        LinearLayout card=cardViews.get(row);
+        LinearLayout card = cached;
         if(card!=null) {
-            expanded=card.getChildCount()>1 && card.getChildAt(1).getVisibility()==View.VISIBLE;
+            for (int i = 0; i < card.getChildCount(); i++) {
+                android.animation.ValueAnimator a = slideAnims.remove(card.getChildAt(i));
+                if (a != null) a.cancel();
+            }
             card.removeAllViews();
         } else {
             card=box(true);
@@ -3050,6 +3455,7 @@ public final class ChatActivity extends Activity {
             card.setPadding(dp(6),dp(4),dp(6),dp(4));
             cardViews.put(row,card);
         }
+        cardJson.put(row, cacheKey);
         boolean phone = PhoneUi.phone(this);
         LinearLayout header = box(false);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -3119,13 +3525,16 @@ public final class ChatActivity extends Activity {
         codeText.setTypeface(Typeface.MONOSPACE);
         codeText.setTextIsSelectable(true);
         codeText.setPadding(0, dp(4), 0, 0);
-        String cappedFull = detailText.length() > 16000
-                ? detailText.substring(0, 16000) + "\n… (use Copy icon for full text)"
-                : detailText;
+        String cappedFull = error && detailText.length() > 6000
+                ? detailText.substring(detailText.length() - 6000)
+                : (detailText.length() > 6000 ? detailText.substring(0, 6000) : detailText);
+        String panelLabel = detail.isEmpty() ? action : (action + " · " + detail);
         // Defer rich text and syntax spans until this command is opened.
         Runnable renderOutput=()->{
             if(codeText.getParent()==null)
-                bindExpandableText(codeWrap,codeText,cappedFull,CODE_PREVIEW_CHARS,CODE_PREVIEW_LINES,true);
+                bindExpandableText(codeWrap, codeText, panelLabel,
+                        phone ? ReplyBlocks.compactToolPreview(cappedFull) : cappedFull, detailText,
+                        phone ? 480 : CODE_PREVIEW_CHARS, phone ? 10 : CODE_PREVIEW_LINES, true, error);
         };
         if(expanded) renderOutput.run();
 
@@ -3142,11 +3551,12 @@ public final class ChatActivity extends Activity {
         header.setOnClickListener(v -> {
             renderOutput.run();
             if (detailText.isEmpty() && codeWrap.getChildCount()<=2) return;
-            animateExpand(history);
-            boolean open = codeWrap.getVisibility() == View.VISIBLE;
-            if(!open) holdForExpansion();
-            codeWrap.setVisibility(open ? View.GONE : View.VISIBLE);
-            chev.setText(open ? "▸ " : "▾ ");
+            boolean open = Boolean.TRUE.equals(cardOpenStates.get(row));
+            boolean next = !open;
+            cardOpenStates.put(row, next);
+            if(next) holdForExpansion();
+            chev.setText(next ? "▾ " : "▸ ");
+            slidePanel(codeWrap, next, null);
         });
         if(!running && !error) {
             String path=inputObj==null?"":inputObj.optString("filePath",inputObj.optString("path",""));
@@ -3865,11 +4275,44 @@ public final class ChatActivity extends Activity {
         for(int i=messages.length()-1;i>=0;i--)if(messages.optJSONArray(i)==item)return i;
         return -1;
     }
+    // Final user and reply rows are immutable. Reuse their fingerprints across searches
+    // without keeping an old conversation alive after a chat switch.
+    private final Map<JSONArray,String> fingerprints=new WeakHashMap<>();
+    private String fingerprint(JSONArray item){
+        return fingerprints.computeIfAbsent(item,row->Conversation.fingerprint(row.optString(0),row.optString(1)));
+    }
+    private Set<String> savedKeys(){
+        return prefs.getStringSet(id+"bookmarks",Collections.emptySet());
+    }
+    private String bookmarkKey(JSONArray target){
+        int pos=positionOf(target);
+        if(pos<0)return null;
+        String role=target.optString(0),body=target.optString(1);
+        int occurrence=0;
+        for(int i=0;i<pos;i++){
+            JSONArray earlier=messages.optJSONArray(i);
+            if(earlier!=null && role.equals(earlier.optString(0)) && body.equals(earlier.optString(1)))occurrence++;
+        }
+        return fingerprint(target)+"."+occurrence;
+    }
+    private void toggleBookmark(JSONArray target){
+        String key=bookmarkKey(target);
+        if(key==null){toast("This message changed. Select it again.");return;}
+        Set<String> saved=new HashSet<>(savedKeys());
+        boolean adding=!saved.remove(key);
+        if(adding)saved.add(key);
+        prefs.edit().putStringSet(id+"bookmarks",saved).apply();
+        if(sideIndex!=null && indexPane.getVisibility()==View.VISIBLE)sideIndex.filter();
+        toast(adding?"Saved in Search chat → Saved":"Bookmark removed");
+    }
     private void messageActions(JSONArray item){
         String text=item.optString(1);
         LinearLayout list=box(true);
         Dialog d=panel(false,"user".equals(item.optString(0))?"Your message":"Reply",list);
         row(list,d,"Reply","Quote in your draft",()->quoteMessage(item));
+        boolean saved=savedKeys().contains(bookmarkKey(item));
+        row(list,d,saved?"Remove bookmark":"Bookmark message",
+                saved?"Keep the message in this chat":"Find it under Saved in this chat",()->toggleBookmark(item));
         if("user".equals(item.optString(0)))
             row(list,d,"Edit and resend","Edit in a new branch, then tap Send",()->branch(item,true));
         row(list,d,"Branch from here","Keep this history and start a separate session",()->branch(item,false));
@@ -3964,6 +4407,11 @@ public final class ChatActivity extends Activity {
         final TextView count=text("",12,DIM);
         final List<JSONArray> hits=new ArrayList<>();
         final List<String> snippets=new ArrayList<>();
+        final List<Boolean> marked=new ArrayList<>();
+        final List<TextView> filters=new ArrayList<>();
+        final TextView copy=text("Copy",12,accent);
+        Conversation.Filter mode=Conversation.Filter.ALL;
+        final ListView rows=new ListView(ChatActivity.this);
         final Runnable refresh=this::filter;
         final Dialog dialog;
         ConversationIndex(Dialog owner){
@@ -3984,9 +4432,31 @@ public final class ChatActivity extends Activity {
             query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
             query.setOnEditorActionListener((v,a,e)->{getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(v.getWindowToken(),0);return true;});
             container.addView(query,-1,-2);
-            count.setPadding(dp(6),dp(6),dp(6),dp(6));
-            container.addView(count,-1,-2);
-            ListView rows=new ListView(ChatActivity.this);
+            HorizontalScrollView strip=new HorizontalScrollView(ChatActivity.this);
+            strip.setHorizontalScrollBarEnabled(false);
+            strip.setFillViewport(true);
+            LinearLayout choices=box(false);
+            for(Conversation.Filter choice:Conversation.Filter.values()){
+                TextView chip=text(choice.label,12,INK);
+                chip.setGravity(Gravity.CENTER);
+                chip.setMinimumHeight(dp(40));
+                chip.setPadding(dp(9),0,dp(9),0);
+                chip.setOnClickListener(v->{mode=choice;filter();rows.setSelection(0);});
+                filters.add(chip);
+                choices.addView(chip,new LinearLayout.LayoutParams(-2,-2,1));
+            }
+            strip.addView(choices,-2,-2);
+            container.addView(strip,-1,-2);
+            LinearLayout summary=box(false);
+            count.setPadding(dp(6),dp(6),dp(4),dp(6));
+            summary.addView(count,flex());
+            copy.setPadding(dp(8),0,dp(8),0);
+            copy.setGravity(Gravity.CENTER);
+            copy.setMinimumHeight(dp(40));
+            copy.setContentDescription("Copy matching messages as Markdown");
+            copy.setOnClickListener(v->copyResults());
+            summary.addView(copy,-2,-2);
+            container.addView(summary,-1,-2);
             rows.setDividerHeight(0);rows.setAdapter(this);
             rows.setOnItemClickListener((v,r,i,k)->{if(dialog!=null)dialog.dismiss();jumpToMessage(hits.get(i));});
             rows.setOnItemLongClickListener((v,r,i,k)->{if(dialog!=null)dialog.dismiss();messageActions(hits.get(i));return true;});
@@ -3998,17 +4468,51 @@ public final class ChatActivity extends Activity {
             });
             filter();
         }
+        void copyResults(){
+            query.removeCallbacks(refresh);
+            filter();
+            if(hits.isEmpty())return;
+            StringBuilder out=new StringBuilder();
+            for(int i=hits.size()-1;i>=0;i--){
+                JSONArray item=hits.get(i);
+                if(!Conversation.appendMarkdown(out,item.optString(0),item.optString(1))){
+                    toast("Too much to copy. Narrow your search first.");return;
+                }
+            }
+            new AlertDialog.Builder(ChatActivity.this)
+                    .setTitle("Copy "+hits.size()+(hits.size()==1?" message?":" messages?"))
+                    .setMessage("Copies the full matching messages as Markdown, oldest first. Check for private details before sharing.")
+                    .setNegativeButton("Cancel",null)
+                    .setPositiveButton("Copy",(d,i)->copyToClipboard("Markdown",out.toString())).show();
+        }
         void filter(){
             String q=query.getText().toString().trim();
-            hits.clear();snippets.clear();
-            if(messages!=null)for(int i=messages.length()-1;i>=0;i--){
+            for(int i=0;i<filters.size();i++){
+                TextView chip=filters.get(i);
+                boolean active=i==mode.ordinal();
+                chip.setSelected(active);
+                chip.setTextColor(active?palette.onAccent:DIM);
+                chip.setBackground(AlpineUi.shape(ChatActivity.this,active?accent:Color.TRANSPARENT,0,12));
+            }
+            hits.clear();snippets.clear();marked.clear();
+            Set<String> saved=savedKeys();
+            Map<String,Integer> occurrences=new HashMap<>();
+            if(messages!=null)for(int i=0;i<messages.length();i++){
                 JSONArray item=messages.optJSONArray(i);
                 if(item==null||!Conversation.message(item.optString(0)))continue;
-                String preview=Conversation.snippet(item.optString(1),q);
-                if(preview!=null){hits.add(item);snippets.add(preview);}
+                String body=item.optString(1);
+                boolean pinned=!saved.isEmpty() && saved.contains(Conversation.bookmark(
+                        fingerprint(item),occurrences));
+                if(!mode.accepts(body,pinned))continue;
+                String preview=Conversation.snippet(body,q);
+                if(preview!=null){hits.add(item);snippets.add(preview);marked.add(pinned);}
             }
-            count.setText(hits.isEmpty()?(q.isEmpty()?"Your messages will appear here":"No matching messages"):
-                    hits.size()+(hits.size()==1?" message":" messages")+" · Newest first");
+            Collections.reverse(hits);Collections.reverse(snippets);Collections.reverse(marked);
+            copy.setVisibility(hits.isEmpty()?View.GONE:View.VISIBLE);
+            String empty=!q.isEmpty()?"No matches":mode==Conversation.Filter.SAVED?
+                    "Long-press a message and choose Bookmark message.":mode==Conversation.Filter.ALL?
+                    "Your messages will appear here":mode==Conversation.Filter.CODE?"No code blocks yet":"No links yet";
+            count.setText(hits.isEmpty()?empty:hits.size()+(hits.size()==1?" message":" messages"));
             notifyDataSetChanged();
         }
         public int getCount(){return hits.size();}
@@ -4020,7 +4524,7 @@ public final class ChatActivity extends Activity {
             line.setPadding(dp(8),dp(10),dp(8),dp(10));
             boolean user="user".equals(hits.get(i).optString(0));
             line.setTextColor(user?accent:INK);
-            line.setText((user?"You":"Assistant")+"\n"+snippets.get(i));
+            line.setText((marked.get(i)?"★  ":"")+(user?"You":"Assistant")+"\n"+snippets.get(i));
             return line;
         }
     }
@@ -4084,14 +4588,74 @@ public final class ChatActivity extends Activity {
         return Approvals.read(prefs.getString(id+"approvals","CONFIG"));
     }
 
+    private final class PhoneStrip extends HorizontalScrollView {
+        private final TextView[] chips;
+        private final android.graphics.drawable.Drawable[] glyphs;
+        private final int[] widths;
+        PhoneStrip(TextView... chips){
+            super(ChatActivity.this);
+            this.chips=chips;
+            glyphs=new android.graphics.drawable.Drawable[chips.length];
+            widths=new int[chips.length];
+        }
+        @Override protected void onMeasure(int widthSpec,int heightSpec){
+            int available=MeasureSpec.getSize(widthSpec);
+            for(int i=0;i<chips.length;i++){
+                TextView chip=chips[i];
+                widths[i]=chip.getVisibility()==GONE?-1:
+                        (int)Math.ceil(android.text.Layout.getDesiredWidth(chip.getText(),chip.getPaint()));
+            }
+            PhoneType.Strip style=PhoneType.Strip.fit(available,widths,getResources().getDisplayMetrics().density);
+            int pad=dp(style.padding);
+            boolean first=true;
+            for(int i=0;i<chips.length;i++){
+                if(widths[i]<0)continue;
+                TextView chip=chips[i];
+                android.graphics.drawable.Drawable current=chip.getCompoundDrawablesRelative()[0];
+                if(current!=null)glyphs[i]=current;
+                android.graphics.drawable.Drawable wanted=style.icon(i)?glyphs[i]:null;
+                if(current!=wanted)chip.setCompoundDrawablesRelative(wanted,null,null,null);
+                int gap=wanted==null?0:dp(style.gap);
+                if(chip.getCompoundDrawablePadding()!=gap)chip.setCompoundDrawablePadding(gap);
+                if(chip.getPaddingLeft()!=pad)chip.setPadding(pad,0,pad,0);
+                LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)chip.getLayoutParams();
+                int margin=first?0:dp(style.margin);
+                if(lp.leftMargin!=margin){lp.leftMargin=margin;chip.requestLayout();}
+                first=false;
+            }
+            super.onMeasure(widthSpec,heightSpec);
+        }
+    }
+
+    private void styleChip(TextView view,ChatTheme.Chip kind,int iconId){
+        if(view.getTag()==kind)return;
+        view.setTag(kind);
+        int tint=kind.ink(light);
+        android.graphics.drawable.Drawable glyph=getDrawable(iconId).mutate();
+        glyph.setTint(tint);
+        int size=dp(PhoneUi.phone(this)?13:15);
+        glyph.setBounds(0,0,size,size);
+        view.setCompoundDrawablesRelative(glyph,null,null,null);
+        view.setCompoundDrawablePadding(dp(4));
+        view.setTextColor(tint);
+        view.setMinimumHeight(dp(PhoneUi.phone(this)?36:34));
+        view.setBackground(AlpineUi.ripple(this,AlpineUi.shape(this,
+                kind.fill(light),kind.outline(light),13),13));
+    }
+
+    private ChatTheme.Chip approvalColor(Approvals value){
+        return value==Approvals.ALLOW?ChatTheme.Chip.ALLOW:
+                value==Approvals.ASK?ChatTheme.Chip.ASK:ChatTheme.Chip.RULES;
+    }
+    private int approvalIcon(Approvals value){
+        return value==Approvals.ASK?R.drawable.approval_hand:
+                value==Approvals.ALLOW?R.drawable.approval_warning:R.drawable.chat_settings;
+    }
     private void approvalLabel(){
         Approvals current=approvalMode();
-        int tint=current==Approvals.ALLOW?(light?0xff925100:AlpineUi.AMBER):accent;
         approvalChip.setText(current==Approvals.CONFIG?"Approvals":current.title);
-        approvalChip.setTextColor(tint);
         approvalChip.setContentDescription("Approvals, "+current.title);
-        approvalChip.setBackground(AlpineUi.ripple(this,AlpineUi.shape(this,
-                ChatTheme.mix(SURFACE,tint,.08f),ChatTheme.mix(SURFACE,tint,.46f),14),14));
+        styleChip(approvalChip,approvalColor(current),approvalIcon(current));
     }
 
     private void approvals(){
@@ -4101,7 +4665,7 @@ public final class ChatActivity extends Activity {
         Approvals current=approvalMode();
         for(Approvals choice:Approvals.values()){
             boolean selected=current==choice;
-            int tint=choice==Approvals.ALLOW?(light?0xff925100:AlpineUi.AMBER):accent;
+            int tint=approvalColor(choice).ink(light);
             LinearLayout option=box(false);
             option.setGravity(Gravity.CENTER_VERTICAL);
             option.setPadding(dp(12),dp(11),dp(12),dp(11));
@@ -4111,8 +4675,7 @@ public final class ChatActivity extends Activity {
                 selected?ChatTheme.mix(palette.row,tint,.10f):palette.row,
                 selected?tint:palette.rowBorder,14),14));
             ImageView icon=new ImageView(this);
-            icon.setImageResource(choice==Approvals.ASK?R.drawable.approval_hand:
-                    choice==Approvals.ALLOW?R.drawable.approval_warning:R.drawable.chat_settings);
+            icon.setImageResource(approvalIcon(choice));
             icon.setColorFilter(tint);
             option.addView(icon,dp(22),dp(22));
             LinearLayout copy=box(true);
@@ -4194,13 +4757,32 @@ public final class ChatActivity extends Activity {
         List<String> vars = availableVariants();
         if (vars.isEmpty()) return;
         LinearLayout list = box(true);
-        Dialog d = panel(false, "Thinking level", list);
-        row(list, d, (variant.isEmpty() ? "●  " : "") + "Default (Model auto)",
-                "Use OpenCode's default reasoning budget", () -> { variant = ""; save(); labels(); });
-        for (String v : vars) {
-            String t = Character.toUpperCase(v.charAt(0)) + v.substring(1);
-            row(list, d, (v.equals(variant) ? "●  " : "") + t,
-                    "Reasoning effort: " + v, () -> { variant = v; save(); labels(); });
+        Dialog d = panel(false, "Reasoning", list);
+        int tint=ChatTheme.Chip.REASON.ink(light);
+        List<String> levels=new ArrayList<>();
+        levels.add("");
+        levels.addAll(vars);
+        for(String v:levels){
+            boolean selected=v.equals(variant);
+            String title=v.isEmpty()?"Auto":Character.toUpperCase(v.charAt(0))+v.substring(1);
+            String hint;
+            switch(v.toLowerCase(Locale.ROOT)){
+                case "": hint="Let the model choose.";break;
+                case "low": hint="Quick answers for simpler questions.";break;
+                case "medium": hint="Balance speed and depth.";break;
+                case "high": hint="Spend more time on complex tasks.";break;
+                default: hint="Use this model’s "+v+" setting.";
+            }
+            row(list,d,title,hint,()->{variant=v;save();labels();},
+                    selected?ChatTheme.mix(palette.row,tint,.09f):palette.row,selected?tint:palette.rowBorder);
+            LinearLayout option=(LinearLayout)list.getChildAt(list.getChildCount()-1);
+            option.setSelected(selected);
+            TextView label=(TextView)option.getChildAt(0);
+            label.setTextColor(tint);
+            label.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.chip_reason,0,0,0);
+            label.setCompoundDrawablePadding(dp(8));
+            label.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(tint));
+            if(selected)label.setText("✓  "+title);
         }
         d.show();
     }
@@ -4951,7 +5533,7 @@ public final class ChatActivity extends Activity {
                     }
                     SharedPreferences.Editor ed = prefs.edit();
                     String[] suffixes = {"dir", "session", "model", "variant", "agent", "ai_title",
-                            "title", "manualTitle", "draft", "draftAt", "files", "messages", "time", "linked", "pinned","partial","unfinished","result","recovered","usedIn","usedOut","preview","backup","damaged","prefix","compressed","approvals"};
+                            "title", "manualTitle", "draft", "draftAt", "files", "messages", "time", "linked", "pinned","bookmarks","partial","unfinished","result","recovered","usedIn","usedOut","preview","backup","damaged","prefix","compressed","approvals"};
                     ChatStore.forget(chatKey);
                     for (String s : suffixes) ed.remove(chatKey + s);
                     if (!sid.isEmpty()) ed.remove("oc:" + sid);

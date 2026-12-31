@@ -1,6 +1,12 @@
 package dev.aiwolfie.alpineterm;
 
 final class ReplyState {
+    static final String LIMIT_MESSAGE = "Free usage limit reached. Try another model or wait for your quota to reset.";
+    static boolean freeLimit(String message) {
+        return message != null && (message.contains("FreeUsageLimitError")
+                || message.toLowerCase(java.util.Locale.ROOT).contains("free usage limit reached"));
+    }
+
     static boolean streamExpired(long idleMs) {
         return idleMs >= 30L*60_000;
     }
@@ -15,6 +21,8 @@ final class ReplyState {
 
     static String stepLabel(String name,boolean running) {
         switch(name) {
+            case "workspace_build_plan": return running?"Checking build setup":"Checked build setup";
+            case "workspace_diagnostics": return running?"Reading build errors":"Checked build log";
             case "bash": return running?"Running bash":"Ran bash";
             case "shell": case "alpine_shell": return running?"Running shell":"Ran shell";
             case "android_shell": return "Host shell";

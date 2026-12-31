@@ -20,10 +20,6 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/**
- * Redesigned OpenCode settings screen matching AntiGem's grouped-card palette:
- * Auto Jailbreak (model picker), Egress & Reset usage, and Virtual screen controls.
- */
 public final class OpenCodePatchActivity extends Activity {
     private static final int BG = AlpineUi.BG;
     private static final int CARD = AlpineUi.CARD;
@@ -40,7 +36,8 @@ public final class OpenCodePatchActivity extends Activity {
     private VScreenFab vscreenFab;
     private TextView headerBadge, installView, jbView, egressView, egressPill, mcpLinkBadge, vscreenView, outputView, modelButton;
     private EditText poolInput;
-    private Switch autoJb, autoEgress, warpSwitch, vscreenSwitch;
+    private Switch autoJb, autoEgress, vscreenSwitch;
+    private final TextView[] routeButtons = new TextView[EgressManager.Route.values().length];
     private TextView applyButton, syncPromptsButton, rotateButton, resetButton, saveButton;
     private TextView openVScreenButton, vscreenSizeButton, vscreenIdleButton;
     private TextView jbModelsHeader;
@@ -158,10 +155,7 @@ public final class OpenCodePatchActivity extends Activity {
         bar.setBackgroundColor(AlpineUi.SURFACE);
         bar.setPadding(dp(6), dp(4), dp(14), dp(4));
         root.addView(bar, -1, dp(56));
-        TextView back = label("", 14, BLUE);
-        Controls.back(back);
-        back.setOnClickListener(v -> onBackPressed());
-        bar.addView(back, dp(48), -1);
+        Controls.addBack(this,bar);
         TextView title = label("OpenCode", 19, INK);
         PhoneUi.bold(title);
         title.setPadding(dp(6), 0, 0, 0);
@@ -317,7 +311,30 @@ public final class OpenCodePatchActivity extends Activity {
         egressPill = label("Direct", 12, GREEN);
         egressPill.setPadding(dp(8), dp(3), dp(8), dp(3));
         egressPill.setBackground(shape(FIELD, BORDER, 12));
-        cardHeader(egressCard, "⇄", 0xff122c27, GREEN, "Egress & Reset usage", egressPill);
+        cardHeader(egressCard, "⇄", 0xff122c27, GREEN, "Connection", egressPill);
+        LinearLayout routes = new LinearLayout(this);
+        routes.setBaselineAligned(false);
+        for (EgressManager.Route route : EgressManager.Route.values()) {
+            TextView option = action(route.label,FIELD,BORDER,INK);
+            PhoneUi.size(option,PhoneUi.phone(this)?12:14);
+            option.setPadding(dp(3),dp(6),dp(3),dp(6));
+            option.setOnClickListener(v -> {
+                if (route == EgressManager.Route.POOL
+                        && !poolInput.getText().toString().equals(egress.poolText())) {
+                    showOutput("Save your proxy pool before connecting.");
+                    return;
+                }
+                runConnection(route,false);
+            });
+            routeButtons[route.ordinal()]=option;
+            LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-1,1);
+            cell.setMargins(dp(2),0,dp(2),0);
+            routes.addView(option,cell);
+        }
+        egressCard.addView(routes,-1,-2);
+        TextView hint=label("Tap a route to connect. Rotation stays within the selected route.",12,MUTED);
+        hint.setPadding(0,dp(8),0,dp(14));
+        egressCard.addView(hint,-1,-2);
 
         TextView poolHint = label("Proxy pool — one per line (http://, https://, socks5://, or {session})", 12, MUTED);
         egressCard.addView(poolHint, -1, -2);
@@ -361,19 +378,6 @@ public final class OpenCodePatchActivity extends Activity {
         });
         egressCard.addView(autoEgress, -1, -2);
 
-        warpSwitch = new Switch(this);
-        styleSwitch(warpSwitch);
-        warpSwitch.setText("Built-in Cloudflare WARP rotation");
-        warpSwitch.setTextColor(INK);
-        PhoneUi.size(warpSwitch,15);
-        warpSwitch.setChecked(egress.warpEnabled());
-        warpSwitch.setOnCheckedChangeListener((button, checked) -> {
-            if (bindingUi) return;
-            egress.setWarpEnabled(checked);
-            refreshInfo();
-        });
-        egressCard.addView(warpSwitch, -1, -2);
-
         LinearLayout egressButtons = new LinearLayout(this);
         egressButtons.setOrientation(LinearLayout.HORIZONTAL);
         rotateButton = action("Rotate exit", 0xff1e293b, BORDER, BLUE);
@@ -408,12 +412,11 @@ public final class OpenCodePatchActivity extends Activity {
         mcpLinkRow.setPadding(dp(2), dp(2), dp(2), dp(2));
         mcpLinkRow.setOnClickListener(v -> McpServersActivity.open(this));
 
-        TextView mcpIcon = new TextView(this);
-        mcpIcon.setText("M");
-        PhoneUi.size(mcpIcon,13);
-        mcpIcon.setTextColor(BLUE);
-        PhoneUi.bold(mcpIcon);
-        mcpIcon.setGravity(Gravity.CENTER);
+        android.widget.ImageView mcpIcon=new android.widget.ImageView(this);
+        mcpIcon.setImageResource(R.drawable.pref_nodes);
+        mcpIcon.setColorFilter(BLUE);
+        mcpIcon.setPadding(dp(5),dp(5),dp(5),dp(5));
+        mcpLinkRow.setMinimumHeight(dp(48));
         mcpIcon.setBackground(shape(0xff18353a, 0, 9));
         mcpLinkRow.addView(mcpIcon, dp(30), dp(30));
 
@@ -455,35 +458,29 @@ public final class OpenCodePatchActivity extends Activity {
             vscreen.setEnabled(checked);
             refreshVScreenInfo();
         });
+        vscreenSwitch.setMinHeight(dp(48));
         vCard.addView(vscreenSwitch, -1, -2);
 
         LinearLayout vOpts = new LinearLayout(this);
-        boolean paired=getResources().getConfiguration().screenWidthDp>=350
-                && getResources().getConfiguration().fontScale<=1.15f;
-        vOpts.setOrientation(paired?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
         vscreenSizeButton = action("", FIELD, BORDER, INK);
         vscreenSizeButton.setOnClickListener(v -> cycleVScreenSize());
         vscreenIdleButton = action("", FIELD, BORDER, INK);
         vscreenIdleButton.setOnClickListener(v -> cycleVScreenIdle());
-        LinearLayout.LayoutParams vHalf1 = new LinearLayout.LayoutParams(-1, -2);
-        if(paired) {
-            vHalf1.width=0;
-            vHalf1.weight=1.35f;
-            vHalf1.rightMargin=dp(8);
-            PhoneUi.size(vscreenSizeButton,12);
-            PhoneUi.size(vscreenIdleButton,12);
-            vOpts.setBaselineAligned(false);
-
-        } else vHalf1.bottomMargin = dp(6);
-        vOpts.addView(vscreenSizeButton, vHalf1);
-        LinearLayout.LayoutParams vHalf2 = new LinearLayout.LayoutParams(-1, -2);
-
-        if(paired) {
-            vHalf2.width=0;
-            vHalf2.weight=1;
-            vHalf1.height=vHalf2.height=-1;
-        }
-        vOpts.addView(vscreenIdleButton, vHalf2);
+        vOpts.setBaselineAligned(false);
+        vOpts.addView(vscreenSizeButton);
+        vOpts.addView(vscreenIdleButton);
+        vOpts.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(r<=l || r-l==or-ol)return;
+            boolean paired=r-l>=dp(320*getResources().getConfiguration().fontScale);
+            vOpts.setOrientation(paired?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(paired?0:-1,paired?-1:-2,paired?1.35f:0);
+            size.setMarginEnd(paired?dp(8):0);
+            size.bottomMargin=paired?0:dp(6);
+            vscreenSizeButton.setLayoutParams(size);
+            vscreenIdleButton.setLayoutParams(new LinearLayout.LayoutParams(paired?0:-1,paired?-1:-2,paired?1:0));
+            PhoneUi.size(vscreenSizeButton,paired?12:14);
+            PhoneUi.size(vscreenIdleButton,paired?12:14);
+        });
         LinearLayout.LayoutParams vOptsLp = new LinearLayout.LayoutParams(-1, -2);
         vOptsLp.setMargins(0, dp(4), 0, dp(8));
         vCard.addView(vOpts, vOptsLp);
@@ -513,22 +510,29 @@ public final class OpenCodePatchActivity extends Activity {
 
         if (state != null) {
             section = state.getInt("settingsSection");
+            for(int i=0;i<offsets.length;i++)offsets[i]=state.getInt("offset"+i);
         }
         installSections(root, tabs, scroll, heroCard, jbCard, egressCard, mcpLinkCard, vCard);
         vscreenFab = VScreenFab.attach(this);
     }
 
     private int section;
+    private final int[] offsets=new int[3];
+    private ScrollView pageScroll;
+    private final ServerStatus servers=new ServerStatus();
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putInt("settingsSection", section);
+        offsets[section]=pageScroll.getScrollY();
+        for(int i=0;i<offsets.length;i++)state.putInt("offset"+i,offsets[i]);
     }
 
 
     private void installSections(LinearLayout root, LinearLayout tabs, ScrollView scroll,
                                  View hero, View prompts, View network, View mcp, View display) {
+        pageScroll=scroll;
         String[] names = {"Setup", "Network", "Tools"};
         Runnable update = () -> {
             hero.setVisibility(section == 0 ? View.VISIBLE : View.GONE);
@@ -558,14 +562,16 @@ public final class OpenCodePatchActivity extends Activity {
                 root.requestFocus();
                 getSystemService(android.view.inputmethod.InputMethodManager.class)
                         .hideSoftInputFromWindow(root.getWindowToken(), 0);
+                offsets[section]=scroll.getScrollY();
                 section = index;
                 outputView.setVisibility(View.GONE);
                 update.run();
-                scroll.scrollTo(0, 0);
+                scroll.post(()->scroll.scrollTo(0,offsets[section]));
             });
             tabs.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
         }
         update.run();
+        scroll.post(()->scroll.scrollTo(0,offsets[section]));
         LinearLayout body = (LinearLayout) tabs.getParent();
         arrangeSections(body, tabs, scroll, getResources().getDisplayMetrics().widthPixels);
         body.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
@@ -608,19 +614,23 @@ public final class OpenCodePatchActivity extends Activity {
         JailbreakManager jb = JailbreakManager.get(this);
         java.util.List<JailbreakManager.AvailableModel> avail = jb.availableModels();
         String[] models = new String[avail.size()];
-        String[] labels = new String[avail.size()];
-        int checked = 0;
+        String[] labels = new String[avail.size()+1];
+        labels[0] = "Follow chat model";
+        int checked = jb.manualModel() ? -1 : 0;
         String cur = JailbreakManager.canonicalModelKey(jb.selectedModel());
         for (int i = 0; i < avail.size(); i++) {
             JailbreakManager.AvailableModel am = avail.get(i);
             models[i] = am.modelId;
-            if (JailbreakManager.canonicalModelKey(am.modelId).equals(cur)) checked = i;
-            labels[i] = am.promptTitle + " (" + am.modelId + ")" + (am.enabled ? "" : " [OFF]");
+            if (jb.manualModel() && JailbreakManager.canonicalModelKey(am.modelId).equals(cur)) checked = i+1;
+            labels[i+1] = am.promptTitle + " (" + am.modelId + ")" + (am.enabled ? "" : " [OFF]");
         }
         new AlertDialog.Builder(this)
                 .setTitle("Select available model")
                 .setSingleChoiceItems(labels, checked, (d, which) -> {
-                    jb.setModel(models[which], true);
+                    if (!jb.chooseModel(which == 0 ? null : models[which-1])) {
+                        showOutput("Could not save the model selection.");
+                        return;
+                    }
                     d.dismiss();
                     showOutput("Updating Auto JB prompt…");
                     jb.applyActiveAsync(new JailbreakManager.Listener() {
@@ -669,11 +679,15 @@ public final class OpenCodePatchActivity extends Activity {
     }
 
     private void runRotate(boolean reset) {
+        runConnection(EgressManager.get(this).route(),reset);
+    }
+
+    private void runConnection(EgressManager.Route route, boolean reset) {
         if (egressBusy) return;
         egressBusy = true;
         setButtonsEnabled();
-        showOutput(reset ? "Resetting free usage & clearing session holds…" : "Rotating exit…");
-        EgressManager.get(this).rotate(this, reset, new EgressManager.Listener() {
+        showOutput(reset ? "Resetting free usage & clearing session holds…" : "Connecting to " + route.label + "…");
+        EgressManager.get(this).connect(this, route, reset, new EgressManager.Listener() {
             @Override public void onProgress(String message) {
                 main.post(() -> { if (!isFinishing() && !isDestroyed()) showOutput(message); });
             }
@@ -682,9 +696,9 @@ public final class OpenCodePatchActivity extends Activity {
                     if (isFinishing() || isDestroyed()) return;
                     egressBusy = false;
                     setButtonsEnabled();
-                    showOutput(message);
+                    outputView.setVisibility(View.GONE);
                     refreshInfo();
-                    Toast.makeText(OpenCodePatchActivity.this, ok ? "Egress updated" : "Egress action failed",
+                    Toast.makeText(OpenCodePatchActivity.this, ok ? "Network updated" : "Connection check failed",
                             Toast.LENGTH_SHORT).show();
                 });
             }
@@ -695,6 +709,8 @@ public final class OpenCodePatchActivity extends Activity {
         boolean enabled = !applying && !egressBusy;
         applyButton.setEnabled(enabled);
         applyButton.setAlpha(enabled ? 1f : 0.5f);
+        for (TextView button : routeButtons) button.setEnabled(!egressBusy);
+        saveButton.setEnabled(!egressBusy);
         rotateButton.setEnabled(!egressBusy);
         rotateButton.setAlpha(egressBusy ? 0.5f : 1f);
         resetButton.setEnabled(!egressBusy);
@@ -746,27 +762,35 @@ public final class OpenCodePatchActivity extends Activity {
         try {
             autoJb.setChecked(jb.autoJb());
             autoEgress.setChecked(egress.autoEgress());
-            warpSwitch.setChecked(egress.warpEnabled());
+            EgressManager.Route current=egress.route();
+            for(EgressManager.Route route:EgressManager.Route.values()) {
+                boolean selected=current==route;
+                TextView option=routeButtons[route.ordinal()];
+                option.setSelected(selected);
+                option.setTextColor(selected?GREEN:INK);
+                option.setBackground(AlpineUi.ripple(this,shape(selected?0xff123a36:FIELD,selected?GREEN:BORDER,12),12));
+            }
+            int visibility=current==EgressManager.Route.DIRECT?View.GONE:View.VISIBLE;
+            autoEgress.setVisibility(visibility);
+            ((View)rotateButton.getParent()).setVisibility(visibility);
             vscreenSwitch.setChecked(VScreenManager.get(this).isEnabled());
         } finally {
             bindingUi = false;
         }
         String[] mapped = jb.mappedPrompt(jb.selectedModel());
-        modelButton.setText("Model: " + mapped[1] + " (" + jb.selectedModel() + ")  ▾");
+        modelButton.setText((jb.manualModel() ? "Pinned · " : "Auto · ") + mapped[1] + "  ▾");
         renderAvailableJbModels(jb, applied);
         jbView.setText(jb.statusText());
-        String pillText = egress.activeIndex() >= 0
-                ? "Exit #" + (egress.activeIndex() + 1)
-                : (egress.warpActive() && egress.warpEnabled() ? "WARP" : "Direct");
-        egressPill.setText(pillText);
+        String badge=egress.routeBadge();
+        egressPill.setText(badge);
+        egressPill.setTextColor("Offline".equals(badge)?AMBER:GREEN);
         egressView.setText(egress.activeStatus() + "\n" + egress.lastStatus());
-        AlpineMcpServer mcp = AlpineMcpServer.get(this);
-        int activeCustom = AlpineMcpServer.listCustomServers(this).size();
-        int totalMcp = (mcp.enabled() ? 1 : 0) + (mcp.analyzerEnabled() ? 1 : 0) + activeCustom;
-        if (mcpLinkBadge != null) {
-            mcpLinkBadge.setText(totalMcp == 0 ? "Off" : (totalMcp + " active"));
-            mcpLinkBadge.setTextColor(totalMcp == 0 ? MUTED : GREEN);
-        }
+        servers.refresh(this,activeCustom->{
+            AlpineMcpServer mcp=AlpineMcpServer.get(this);
+            int total=(mcp.enabled()?1:0)+(mcp.analyzerEnabled()?1:0)+activeCustom;
+            mcpLinkBadge.setText(total==0?"Off":total+" enabled");
+            mcpLinkBadge.setTextColor(total==0?MUTED:GREEN);
+        });
         refreshVScreenInfo();
     }
 
@@ -903,6 +927,7 @@ public final class OpenCodePatchActivity extends Activity {
     @Override
     protected void onPause() {
         if (vscreenFab != null) vscreenFab.onPause();
+        servers.cancel();
         VScreenManager.get(this).removeStateListener(vscreenListener);
         super.onPause();
     }

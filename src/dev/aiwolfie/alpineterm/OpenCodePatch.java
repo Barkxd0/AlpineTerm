@@ -70,6 +70,12 @@ final class OpenCodePatch {
         lastServiceSync = "pending reload";
     }
 
+    static void markServiceRestartDirty() {
+        forceServiceRestart = true;
+        serviceConfigDirty = true;
+        lastServiceSync = "pending restart";
+    }
+
     static boolean isServiceConfigDirty() {
         return serviceConfigDirty || serviceRefreshPending.get();
     }
@@ -500,11 +506,7 @@ final class OpenCodePatch {
                             p.contains("auto_jb"), applied, hasActiveFile, inConfig, jb.hasAnyCachedPrompt())) {
                         ed.putBoolean("auto_jb", true);
                     }
-                    String curModel = jb.selectedModel();
-                    String norm = JailbreakManager.normalizeModelId(curModel);
-                    if (!norm.isEmpty() && !norm.equals(curModel)) {
-                        ed.putString("jb_model", norm);
-                    }
+                    // Preserve the user's exact model ID, including its provider, on updates.
                     ed.commit();
                 }
                 File svcFile = new File(app.getFilesDir(), "rootfs/root/.local/state/opencode/service.json");
@@ -512,8 +514,7 @@ final class OpenCodePatch {
                     if (!OpenCodeBridge.isStoredEndpointHealthy(app)) {
                         svcFile.delete();
                     } else {
-                        forceServiceRestart = true;
-                        markServiceConfigDirty();
+                        markServiceRestartDirty();
                     }
                 }
                 p.edit().putString(KEY_APP_STAMP, stamp).commit();

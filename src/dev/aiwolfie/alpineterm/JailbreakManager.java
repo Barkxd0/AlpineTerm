@@ -193,16 +193,28 @@ final class JailbreakManager {
         return (model == null || model.trim().isEmpty()) ? FREE_MODELS[0] : model;
     }
 
-    void setModel(String model) {
-        setModel(model, false);
+    boolean manualModel() {
+        return prefs(app).getBoolean(KEY_MANUAL_MODEL, false);
     }
 
-    void setModel(String model, boolean manual) {
-        SharedPreferences.Editor ed = prefs(app).edit()
-                .putString(KEY_MODEL, model)
-                .putLong(KEY_MODEL_SET_AT, System.currentTimeMillis());
-        if (manual) ed.putBoolean(KEY_MANUAL_MODEL, true);
-        ed.commit();
+    synchronized boolean chooseModel(String model) {
+        SharedPreferences.Editor edit = prefs(app).edit();
+        if (model == null) return edit.putBoolean(KEY_MANUAL_MODEL, false).commit();
+        return edit.putString(KEY_MODEL, model)
+                .putLong(KEY_MODEL_SET_AT, System.currentTimeMillis())
+                .putBoolean(KEY_MANUAL_MODEL, true).commit();
+    }
+
+    // Check and write under the same lock as the picker. A late discovery
+    // callback must not replace a choice made while it was running.
+    private synchronized boolean recordAutomaticModel(String model, long timestamp) {
+        if (manualModel()) return false;
+        SharedPreferences p = prefs(app);
+        if (timestamp < p.getLong(KEY_MODEL_SET_AT, 0L)) return false;
+        boolean changed = !model.equals(selectedModel());
+        SharedPreferences.Editor edit = p.edit().putLong(KEY_MODEL_SET_AT, timestamp);
+        if (changed) edit.putString(KEY_MODEL, model);
+        return edit.commit() && changed;
     }
 
     static String normalizeModelId(String modelId) {
@@ -362,14 +374,13 @@ final class JailbreakManager {
 
     /** Updates the Auto JB model when the Chat UI picks or switches models cleanly. */
     void syncModelFromUi(String rawModel) {
-        if (!isConfigured()) return;
+        if (manualModel() || !isConfigured()) return;
         String norm = normalizeModelId(rawModel);
         if (norm.isEmpty()) return;
         String matched = matchTrackableModel(norm);
         String target = matched.isEmpty() ? norm : matched;
-        boolean changed = !target.equals(selectedModel());
+        boolean changed = !target.equals(selectedModel()) && recordAutomaticModel(target, System.currentTimeMillis());
         if (changed) {
-            setModel(target, false);
             Log.i(TAG, "syncModelFromUi -> " + target);
         }
         if (changed || (autoJb() && isModelJbEnabled(target) && !hasActiveFileOnDisk())) {
@@ -379,7 +390,7 @@ final class JailbreakManager {
 
     /** Auto-switches the JB profile if OpenCode TUI switched recent models after the last UI pick. */
     void syncModelFromTuiIfChanged() {
-        if (!autoJb() || !isConfigured()) return;
+        if (manualModel() || !autoJb() || !isConfigured()) return;
         File modelFile = new File(app.getFilesDir(), "rootfs/root/.local/state/opencode/model.json");
         if (!modelFile.isFile()) return;
         long mtime = modelFile.lastModified();
@@ -395,9 +406,7 @@ final class JailbreakManager {
             if (first == null) return;
             String matched = matchTrackableModel(first.optString("modelID", ""));
             if (matched.isEmpty()) return;
-            prefs(app).edit().putLong(KEY_MODEL_SET_AT, mtime).commit();
-            if (!matched.equals(selectedModel())) {
-                prefs(app).edit().putString(KEY_MODEL, matched).commit();
+            if (recordAutomaticModel(matched, mtime)) {
                 Log.i(TAG, "syncModelFromTui -> " + matched);
                 applyActiveAsync(null);
             }
@@ -536,8 +545,7 @@ final class JailbreakManager {
                 if (model.isEmpty()) continue;
                 String matched = matchTrackableModel(model);
                 if (!matched.isEmpty()) {
-                    if (!matched.equals(selectedModel())) {
-                        setModel(matched);
+                    if (!matched.equals(selectedModel()) && recordAutomaticModel(matched, System.currentTimeMillis())) {
                         Log.i(TAG, "Matched profile to recent chat model: " + matched);
                     }
                     return;
@@ -915,6 +923,13 @@ final class JailbreakManager {
                     }
                 }
                 want = enabled && modelEnabled && prompt != null;
+                if (enabled && modelEnabled && prompt == null && hasActiveFileOnDisk() && isInConfigOnDisk()) {
+                    // Never strip an already-working JB from disk when a prompt fetch misses.
+                    if (missingPathToPrefetch != null) prefetchPromptAsync(missingPathToPrefetch);
+                    String keepMsg = "Auto JB kept active profile (cached prompt pending sync).";
+                    prefs(ctx).edit().putString(KEY_STATUS, keepMsg).commit();
+                    return null;
+                }
 
                 synchronized (OpenCodePatch.CONFIG_LOCK) {
                     try {
@@ -929,7 +944,7 @@ final class JailbreakManager {
             }
             boolean diskChanged = shouldMarkServiceDirty(outcome.fileChanged, outcome.configChanged);
             if (diskChanged) {
-                OpenCodePatch.markServiceConfigDirty();
+                OpenCodePatch.markServiceRestartDirty();
             }
             Log.i(TAG, "applyActive enabled=" + autoJb() + " modelEnabled=" + isModelJbEnabled(selectedModel()) + " want=" + want
                     + " model=" + selectedModel() + " profile=" + mapped[1]

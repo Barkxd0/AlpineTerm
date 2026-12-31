@@ -20,6 +20,7 @@ python3 tests/server-status.py
 python3 tests/navigation.py
 python3 tests/voice-chat.py
 python3 tests/approvals.py
+python3 tests/model-preferences.py
 python3 tests/network.py
 python3 tests/components.py
 aapt2 compile --no-crunch --dir res -o "$out/res.zip"

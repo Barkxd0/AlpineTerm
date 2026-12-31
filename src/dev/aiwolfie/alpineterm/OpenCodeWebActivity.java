@@ -74,16 +74,9 @@ public final class OpenCodeWebActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(AlpineUi.SURFACE);
-        bar.setPadding(dp(8), dp(6), dp(10), dp(6));
+        bar.setPadding(dp(6), dp(4), dp(10), dp(4));
 
-        ImageView back = new ImageView(this);
-        back.setImageResource(R.drawable.ui_back);
-        back.setColorFilter(AlpineUi.INK);
-        back.setPadding(dp(8), dp(8), dp(8), dp(8));
-        back.setBackground(AlpineUi.ripple(this, AlpineUi.shape(this, Color.TRANSPARENT, 0, 18), 18));
-        back.setContentDescription("Back");
-        back.setOnClickListener(v -> finish());
-        bar.addView(back, dp(38), dp(38));
+        Controls.addBack(this,bar);
 
         LinearLayout titleBox = new LinearLayout(this);
         titleBox.setOrientation(LinearLayout.VERTICAL);
@@ -97,24 +90,33 @@ public final class OpenCodeWebActivity extends Activity {
 
         TextView imgBtn = pill("Image +", 0xff1c323a, AlpineUi.BORDER_FROST, AlpineUi.ICE);
         imgBtn.setOnClickListener(v -> pickSharedImage());
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-2, dp(34));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-2, dp(40));
         ilp.rightMargin = dp(6);
-        bar.addView(imgBtn, ilp);
+        LinearLayout actions=new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.addView(imgBtn, ilp);
 
         TextView chatBtn = pill("Chat", 0xff1c323a, AlpineUi.BORDER_FROST, AlpineUi.INK);
         chatBtn.setOnClickListener(v -> {
             ChatActivity.open(this, null);
             finish();
         });
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, dp(34));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, dp(40));
         clp.rightMargin = dp(6);
-        bar.addView(chatBtn, clp);
+        actions.addView(chatBtn, clp);
 
         TextView termBtn = pill("Terminal ↗", AlpineUi.PRIMARY, 0, Color.WHITE);
         termBtn.setOnClickListener(v -> switchToAttachedTerminal());
-        bar.addView(termBtn, new LinearLayout.LayoutParams(-2, dp(34)));
+        actions.addView(termBtn, new LinearLayout.LayoutParams(-2, dp(40)));
 
         root.addView(bar, -1, -2);
+        android.widget.HorizontalScrollView shortcuts=new android.widget.HorizontalScrollView(this);
+        shortcuts.setHorizontalScrollBarEnabled(false);
+        shortcuts.addView(actions);
+        if(getResources().getConfiguration().screenWidthDp<540*getResources().getConfiguration().fontScale){
+            shortcuts.setPadding(dp(12),0,dp(12),dp(8));
+            root.addView(shortcuts,-1,-2);
+        }else bar.addView(shortcuts,-2,-2);
         root.addView(AlpineUi.hairline(this, 0));
 
         FrameLayout content = new FrameLayout(this);

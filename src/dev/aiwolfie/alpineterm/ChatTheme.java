@@ -43,6 +43,19 @@ enum ChatTheme {
         }
         return result;
     }
+    // Control identity stays constant across wallpapers. Only luminance mode changes the tones.
+    enum Chip {
+        BUILD(0xff50e3a4,0xff006440), PLAN(0xff48e5dc,0xff006560),
+        REASON(0xffba98ff,0xff602bb4), PROMPTS(0xffbdcbd6,0xff405469),
+        ASK(0xff71c9ff,0xff005e91), ALLOW(0xffffc440,0xff814800),
+        RULES(0xffa7baff,0xff3d4d9f);
+        final int darkInk,lightInk;
+        Chip(int darkInk,int lightInk){this.darkInk=darkInk;this.lightInk=lightInk;}
+        int ink(boolean light){return light?lightInk:darkInk;}
+        int fill(boolean light){return mix(light?0xffffffff:0xff071019,ink(light),this==ALLOW?.12f:.05f);}
+        int outline(boolean light){return mix(fill(light),ink(light),this==ALLOW?.68f:.25f);}
+    }
+
     static final class Colors {
         final ChatTheme theme;
         final boolean light;

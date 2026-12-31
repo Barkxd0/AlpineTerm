@@ -30,35 +30,42 @@ public final class GlobalContextActivity extends Activity {
     }
     private void action(LinearLayout parent,String name,int color,Runnable click){
         TextView b=secondaryButton(this,name,color);
-        b.setMinHeight(px(44));
+        b.setMinHeight(px(48));
         b.setOnClickListener(v->click.run());
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
-        lp.setMargins(px(2),px(8),px(2),0);
+        if(parent.getChildCount()==0)parent.setPadding(0,px(8),0,0);
+        else lp.setMarginStart(px(8));
         parent.addView(b,lp);
     }
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         prefs=getSharedPreferences(GlobalRules.STORE,0);
         files=GlobalRules.read(prefs.getAll());
-        ScrollView scroll=new ScrollView(this);
-        scroll.setBackgroundColor(BG);
-        list = AlpineUi.readingColumn(this, 680, 14);
-        list.setPadding(px(14),px(10),px(14),px(24));
-        scroll.addView(list,-1,-2);
-        setContentView(scroll);
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        setContentView(root);
         LinearLayout header=row();
-        TextView back=label(this,"←",23,ICE);
-        back.setGravity(Gravity.CENTER);
-        back.setContentDescription("Back");
-        back.setOnClickListener(v->finish());
-        header.addView(back,px(48),px(48));
-        TextView title=label(this,"Global Context",19,INK);
+        header.setPadding(px(6),px(4),px(14),px(4));
+        header.setBackgroundColor(SURFACE);
+        Controls.addBack(this,header);
+        TextView title=label(this,"Global Context",PhoneUi.phone(this)?17:19,INK);
+        title.setAccessibilityHeading(true);
+        title.setPadding(px(6),0,0,0);
         PhoneUi.bold(title);
-        header.addView(title);
-        list.addView(header);
-        TextView help=label(this,"Enabled files go to every model with each new chat prompt and queued run, across all projects. Review them first and leave out secrets.",13,MUTED);
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        root.addView(header,-1,-2);
+        root.addView(hairline(this,0));
+        ScrollView scroll=new ScrollView(this);
+        list=AlpineUi.readingColumn(this,680,14);
+        list.setPadding(px(14),px(12),px(14),px(24));
+        scroll.addView(list,-1,-2);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout actions=AlpineUi.card(this);
+        list.addView(actions,-1,-2);
+        TextView help=label(this,"Enabled instructions apply to all models and projects, including queued tasks. Leave out passwords and API keys.",13,MUTED);
         help.setPadding(px(4),px(8),px(4),px(14));
-        list.addView(help);
+        actions.addView(help,-1,-2);
         importer=primaryButton(this,"Import AGENTS.md files");
         importer.setMinHeight(px(48));
         importer.setOnClickListener(v->{
@@ -67,7 +74,7 @@ public final class GlobalContextActivity extends Activity {
             try{startActivityForResult(pick,IMPORT);}
             catch(ActivityNotFoundException e){notice("No file picker available. Use Write instead.");}
         });
-        list.addView(importer,-1,-2);
+        actions.addView(importer,-1,-2);
         LinearLayout controls=row();
         action(controls,"Write",ICE,()->edit(-1));
         action(controls,"Preview",TEAL,()->{
@@ -76,7 +83,7 @@ public final class GlobalContextActivity extends Activity {
                 .setMessage(rules.isEmpty()?"No files enabled.":rules)
                 .setPositiveButton("Close",null).show();
         });
-        list.addView(controls);
+        actions.addView(controls,-1,-2);
         summary=label(this,"",12,MUTED);
         summary.setPadding(px(4),px(18),0,px(4));
         list.addView(summary);
@@ -85,12 +92,14 @@ public final class GlobalContextActivity extends Activity {
     private void updateSummary(){
         int count=0,chars=0;
         for(GlobalRules f:files)if(f.enabled){count++;chars+=f.text.length();}
-        summary.setText(count+" of "+files.size()+" enabled  ·  "+chars+" characters per prompt");
+        summary.setText(files.isEmpty()?"No instructions yet. Imported files stay off until you enable them.":
+                String.format(Locale.getDefault(),"%d of %d enabled  ·  %,d characters per prompt",count,files.size(),chars));
     }
     private void render(){
         updateSummary();
         int first=list.indexOfChild(summary)+1;
         list.removeViews(first,list.getChildCount()-first);
+        if(files.isEmpty())return;
         for(int i=0;i<files.size();i++){
             final int index=i;
             GlobalRules f=files.get(i);
@@ -109,6 +118,8 @@ public final class GlobalContextActivity extends Activity {
                 save();
                 updateSummary();
             });
+            head.setOnClickListener(v->toggle.performClick());
+            head.setBackground(AlpineUi.ripple(this,shape(this,CARD,0,10),10));
             head.addView(toggle,-2,px(48));
             card.addView(head);
             TextView excerpt=label(this,f.text.trim(),12,MUTED);
@@ -122,7 +133,7 @@ public final class GlobalContextActivity extends Activity {
                 .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->{
                     files.remove(index); save(); render();
                 }).show());
-            card.addView(actions);
+            card.addView(actions,-1,-2);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
             lp.topMargin=px(10);
             list.addView(card,lp);
@@ -163,15 +174,40 @@ public final class GlobalContextActivity extends Activity {
             field.setHintTextColor(MUTED);
             form.addView(field,-1,-2);
         }
+        int capacity=GlobalRules.MAX_CHARS-total()+old.text.length();
+        TextView counter=label(this,"",12,MUTED);
+        counter.setGravity(Gravity.END);
+        form.addView(counter,-1,-2);
+        Runnable refresh=()->{
+            int left=capacity-text.length();
+            counter.setTextColor(left<0?ERR:MUTED);
+            counter.setText(String.format(Locale.getDefault(),left<0?"%,d characters over the limit":"%,d characters left",Math.abs(left)));
+        };
+        text.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(Editable s){refresh.run();}
+        });
+        refresh.run();
+        ScrollView viewport=new ScrollView(this);
+        viewport.addView(form,-1,-2);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(index<0?"New instructions":"Edit instructions")
-            .setView(form).setNegativeButton("Cancel",null)
+            .setView(viewport).setNegativeButton("Cancel",null)
             .setPositiveButton(index<0?"Save & enable":"Save",null).create();
         dialog.show();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        dialog.getWindow().setLayout(Math.min(px(600),getResources().getDisplayMetrics().widthPixels-px(16)),-2);
         dialog.getButton(-1).setOnClickListener(v->{
             String title=name.getText().toString().trim(),body=text.getText().toString();
             if(title.isEmpty()||title.length()>100){name.setError("Use 1–100 characters");return;}
             if(body.trim().isEmpty()){text.setError("Enter instructions");return;}
             if(total()-old.text.length()+body.length()>GlobalRules.MAX_CHARS){text.setError("Over 32,000 characters total");return;}
+            for(GlobalRules file:files){
+                if(file!=old && file.text.equals(body)){
+                    text.setError("Already saved in "+file.name);
+                    return;
+                }
+            }
             GlobalRules next=new GlobalRules(title,body,old.enabled);
             if(index<0)files.add(next);else files.set(index,next);
             save();render();dialog.dismiss();

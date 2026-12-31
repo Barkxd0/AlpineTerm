@@ -232,7 +232,8 @@ final class OpenCodeBridge {
             }
             JailbreakManager jb = JailbreakManager.get(app);
             if (applied || jb.isConfigured() || jb.hasActiveFileOnDisk()) {
-                jb.applyActive(false, false);
+                boolean missingActive = jb.autoJb() && (!jb.hasActiveFileOnDisk() || !jb.isInConfigOnDisk());
+                jb.applyActive(missingActive, false);
             }
             AlpineMcpServer.get(app).syncConfig(app);
             OpenCodePatch.flushServiceRefreshIfDirty(app);
@@ -1733,7 +1734,9 @@ final class OpenCodeBridge {
             conn.setDoOutput(true);
             applyAuth(conn, ep.password);
             int code = conn.getResponseCode();
-            return code >= 200 && code < 300;
+            if (code < 200 || code >= 300) return false;
+            String ct = conn.getContentType();
+            return ct == null || !ct.toLowerCase(Locale.ROOT).contains("text/html");
         } catch (Exception e) {
             return false;
         } finally {

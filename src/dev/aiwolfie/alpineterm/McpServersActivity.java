@@ -147,10 +147,7 @@ public final class McpServersActivity extends Activity {
         bar.setPadding(dp(6), dp(4), dp(14), dp(4));
         root.addView(bar, -1, dp(56));
 
-        TextView back = label("", 14, BLUE);
-        Controls.back(back);
-        back.setOnClickListener(v -> finish());
-        bar.addView(back, dp(48), -1);
+        Controls.addBack(this,bar);
 
         TextView title = label("MCP servers", 19, INK);
         PhoneUi.bold(title);
@@ -672,6 +669,7 @@ public final class McpServersActivity extends Activity {
     }
 
     private void installCatalogItem(McpRepoManager.CatalogItem item) {
+        if ("rea".equals(item.id)) { ReaSettingsActivity.open(this); return; }
         if (!item.envKey.isEmpty()) {
             EditText envIn = new EditText(this);
             envIn.setHint(item.envKey + " (optional, can leave blank)");
@@ -703,10 +701,6 @@ public final class McpServersActivity extends Activity {
 
     private void finishInstall(McpRepoManager.CatalogItem item, JSONObject env) {
         String target = item.target;
-        if ("rea".equals(item.id)) {
-            java.io.File bin = new java.io.File(getFilesDir(), "rootfs/usr/local/bin/rea");
-            if (bin.exists()) target = "rea --mcp";
-        }
         String err = AlpineMcpServer.saveCustomServer(
                 this, item.id, "remote".equals(item.type), target, env);
         if (err != null) {

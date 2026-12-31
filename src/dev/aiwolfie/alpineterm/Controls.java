@@ -32,12 +32,20 @@ final class Controls {
         v.setTypeface(active?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);
     }
 
-    static void back(TextView v){
-        v.setText("");
-        v.setContentDescription("Back");
-        v.setWidth(dp(v,48));
-        v.setPadding(dp(v,13),0,0,0);
-        v.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ui_back,0,0,0);
-        button(v,0,14);
+    static void addBack(android.app.Activity owner, android.widget.LinearLayout bar){
+        addBack(owner,bar,AlpineUi.ICE);
+    }
+
+    static void addBack(android.app.Activity owner, android.widget.LinearLayout bar,int tint){
+        android.widget.ImageButton back=new android.widget.ImageButton(owner);
+        back.setImageResource(R.drawable.ui_back);
+        back.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        back.setColorFilter(tint);
+        back.setPadding(0,0,0,0);
+        back.setContentDescription("Back");
+        back.setTooltipText("Back");
+        button(back,0,24);
+        back.setOnClickListener(v->owner.onBackPressed());
+        bar.addView(back,dp(back,48),dp(back,48));
     }
 }

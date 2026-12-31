@@ -90,9 +90,8 @@ public final class WorkspaceActivity extends Activity {
         LinearLayout nav=box(true);
         root.addView(nav,wide?dp(182):-1,-2);
         LinearLayout heading=box(false);
-        ImageView back=new ImageView(this);back.setImageResource(R.drawable.ui_back);back.setColorFilter(color.ink);
-        back.setContentDescription("Back");back.setOnClickListener(v->finish());
-        heading.addView(back,dp(42),dp(48));heading.addView(label("Workspace",18,color.ink));
+        Controls.addBack(this,heading,color.ink);
+        heading.addView(label("Workspace",18,color.ink));
         nav.addView(heading);
         LinearLayout strip=box(wide);
         nav.addView(strip,-1,-2);

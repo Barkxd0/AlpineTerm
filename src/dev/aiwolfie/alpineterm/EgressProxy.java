@@ -72,6 +72,8 @@ final class EgressProxy {
     private ServerSocket server;
     private Thread acceptThread;
     private volatile Upstream upstream;
+    private volatile boolean upstreamRequired;
+    void requireUpstream(boolean required) { upstreamRequired = required; }
     private final AtomicLong generation = new AtomicLong(0);
     private final AtomicLong nextConnId = new AtomicLong(0);
     private final ConcurrentHashMap<Long, ConnEntry> activeConns = new ConcurrentHashMap<>();
@@ -126,7 +128,7 @@ final class EgressProxy {
         try {
             uri = new URI(normalized);
         } catch (Exception e) {
-            throw new IOException("Invalid proxy URL: " + value);
+            throw new IOException("Invalid proxy URL");
         }
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(java.util.Locale.ROOT);
         boolean socks;
@@ -142,9 +144,10 @@ final class EgressProxy {
             throw new IOException("Unsupported proxy scheme '" + scheme + "' (use http://, https://, or socks5://)");
         }
         String host = uri.getHost();
-        if (host == null || host.isEmpty()) throw new IOException("Proxy URL has no host: " + value);
+        if (host == null || host.isEmpty()) throw new IOException("Proxy URL has no host");
         int port = uri.getPort();
-        if (port <= 0) port = socks ? 1080 : (tls ? 443 : 80);
+        if (port == 0) throw new IOException("Proxy port cannot be zero");
+        if (port < 0) port = socks ? 1080 : (tls ? 443 : 80);
         if (port > 65535) throw new IOException("Proxy port out of range: " + port);
         String user = null;
         String pass = "";
@@ -153,10 +156,10 @@ final class EgressProxy {
             int colon = info.indexOf(':');
             try {
                 if (colon >= 0) {
-                    user = URLDecoder.decode(info.substring(0, colon), "UTF-8");
-                    pass = URLDecoder.decode(info.substring(colon + 1), "UTF-8");
+                    user = URLDecoder.decode(info.substring(0, colon).replace("+", "%2B"), "UTF-8");
+                    pass = URLDecoder.decode(info.substring(colon + 1).replace("+", "%2B"), "UTF-8");
                 } else {
-                    user = URLDecoder.decode(info, "UTF-8");
+                    user = URLDecoder.decode(info.replace("+", "%2B"), "UTF-8");
                 }
             } catch (Exception e) {
                 throw new IOException("Invalid proxy credentials");
@@ -304,6 +307,10 @@ final class EgressProxy {
             client.setTcpNoDelay(true);
             InputStream in = client.getInputStream();
             OutputStream out = client.getOutputStream();
+            if (route == null && upstreamRequired) {
+                writeError(out,503,"Selected route unavailable");
+                return;
+            }
             byte[] headBytes = readHead(in, 65536);
             if (headBytes == null) return;
             entry.touch();
@@ -464,6 +471,9 @@ final class EgressProxy {
             if (route.tls) {
                 SSLSocket ssl = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault())
                         .createSocket(socket, route.host, route.port, true);
+                javax.net.ssl.SSLParameters params = ssl.getSSLParameters();
+                params.setEndpointIdentificationAlgorithm("HTTPS");
+                ssl.setSSLParameters(params);
                 ssl.startHandshake();
                 return ssl;
             }

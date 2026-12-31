@@ -76,8 +76,7 @@ public final class FilesActivity extends Activity {
         closeActions();
         body.removeAllViews();
         LinearLayout bar=row();bar.setBackgroundColor(BG);
-        TextView back=action(bar,"",this::onBackPressed);
-        Controls.back(back);
+        Controls.addBack(this,bar);
         if(editor!=null)bar.addView(icon(FileType.of(label,false).icon,30));
         title(bar,label);
         if(editor!=null){primary(bar,"Save",this::save);return;}

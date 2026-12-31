@@ -83,3 +83,17 @@ icons=re.findall(r'settingsRow\(\w+,d,R.drawable.(\w+)',menu)
 assert len(icons)==len(set(icons))==11
 assert 'panel.addView(header' in menu and 'scrollArea.addView(sheet' in menu
 print('Chat menu has eleven distinct icons, three groups and a fixed header. Global Context is in Alpine settings only.')
+
+# The full output list must receive the remaining height after both control bars.
+viewer = src.split('private void showFullOutputPanel(', 1)[1].split('private static String makePreview', 1)[0]
+assert 'screenHeightDp' not in viewer and 'screenWidthDp' not in viewer
+assert 'LinearLayout panel = box(true)' in viewer
+assert viewer.index('panel.addView(header') < viewer.index('panel.addView(codeFrame, area)') < viewer.index('panel.addView(bottom')
+assert 'area = new LinearLayout.LayoutParams(-1, 0, 1)' in viewer
+# An unconstrained View inside the footer takes the entire AT_MOST height.
+# Only horizontal expansion is valid here, even in portrait.
+assert 'bottom.addView(new Space(this), new LinearLayout.LayoutParams(0, 0, 1))' in viewer
+assert 'bottom.addView(new View(' not in viewer
+assert 'listing.setSelectionFromTop(' in viewer and 'substring(0, 4000)' not in viewer
+assert 'copyToClipboard("output", source)' in viewer
+print('Full output layout, wrap position and full copy checked')
